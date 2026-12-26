@@ -1,0 +1,7 @@
+config_version=5
+
+[application]
+config/name="足球三维资源验收"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

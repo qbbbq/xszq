@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="silhouette" x1="0%" y1="15%" x2="94%" y2="70%">
+      <stop offset="0" stop-color="#095039"/>
+      <stop offset="0.18" stop-color="#06392d"/>
+      <stop offset="0.5" stop-color="#042820"/>
+      <stop offset="0.93" stop-color="#011915"/>
+      <stop offset="1" stop-color="#05392b"/>
+    </linearGradient>
+    <linearGradient id="neck" x1="0%" y1="70%" x2="100%" y2="35%">
+      <stop offset="0" stop-color="#064332"/>
+      <stop offset="0.4" stop-color="#02271e"/>
+      <stop offset="1" stop-color="#001410"/>
+    </linearGradient>
+    <linearGradient id="kit" x1="12%" y1="0%" x2="77%" y2="95%">
+      <stop offset="0" stop-color="#0b6044"/>
+      <stop offset="0.22" stop-color="#06412f"/>
+      <stop offset="0.67" stop-color="#022b24"/>
+      <stop offset="1" stop-color="#021e1b"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0%" y1="0%" x2="34%" y2="100%">
+      <stop offset="0" stop-color="#92ffd0"/>
+      <stop offset="0.4" stop-color="#21f697"/>
+      <stop offset="1" stop-color="#009b69"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#neck)" d="M91 138H165L166 172Q167 181 183 189L159 223L128 243L89 220L74 189Q89 180 90 171Z"/>
+  <path fill="#001812" d="M91 143L165 146L166 173L134 216L106 188L92 166Z"/>
+  <path fill="#0b6243" d="M91 151Q90 175 100 194L85 181L89 174Z"/>
+  <path fill="url(#silhouette)" d="M128 8C146 8 166 14 176 28Q189 39 188 63L185 91C191 85 197 89 196 99L191 120Q189 127 182 126L178 143Q177 151 169 157L146 177Q140 182 128 182Q116 182 110 177L87 157Q79 150 78 143L74 126Q67 127 65 120L60 99Q59 85 71 91L68 68Q65 46 74 35L71 37Q75 26 90 19L85 19Q97 11 116 10L112 9Q120 8 128 8Z"/>
+  <path fill="#08714b" d="M71 91L68 68Q65 46 74 35L71 37Q75 26 90 19L85 19Q97 11 116 10L112 9Q140 5.9 162 16Q136 10 117 14L121 15Q99 17 87 29L92 27Q72 43 71 60L73 57Z"/>
+  <path fill="url(#light)" d="M68 64Q66 46 74 35L71 37Q75 26 90 19H85Q97 11 116 10L112 9Q120 8 128 8Q139 8 148 10Q119 9 100 17L108 16Q86 22 77 35L81 33Q70 43 68 64Z"/>
+  <path fill="#16d47d" d="M71 91C59 85 66 110 66 115L60 99Q59 85 71 91M74 126L81 143Q84 152 100 167L87 157Q79 150 78 143Z"/>
+  <path fill="#078657" d="M159 17Q186 26 188 53L186 73Q187 38 169 27L173 32ZM185 91Q198 84 195 103Q195 88 185 94ZM182 126Q178 150 169 157L152 171L173 150Z"/>
+  <path fill="url(#kit)" d="M0 256C4 222 9 212 28 204L78 184L87 179Q96 212 128 224Q162 210 169 179L179 184L229 204C247 212 252 222 256 256Z"/>
+  <path fill="#021d18" d="M0 256Q5 216 24 207Q15 216 13 231L29 219L18 239L49 221L24 248L40 242L31 256ZM256 256Q251 220 239 213L247 236L228 222L239 244L211 228L228 256ZM52 256L94 235L81 246L101 241L84 256ZM148 231L208 217L165 235L193 233L169 240Z"/>
+  <path fill="#07503a" d="M10 222Q17 210 29 206L76 187L51 207L26 216L41 206ZM36 256L69 220L105 222L77 226L51 244L67 240ZM184 190L225 204L239 215L217 207L226 215L196 206Z"/>
+  <path fill="#001914" d="M72 187L87 177Q94 207 128 222Q161 207 169 177L185 187Q170 226 128 240Q87 226 72 187Z"/>
+  <path fill="#07513a" d="M72 187L85 177Q87 208 128 228Q167 210 171 177L184 187L180 195L173 186Q164 214 128 232Q91 217 80 189L78 199Z"/>
+  <path fill="#0a8054" d="M72 187Q90 224 128 240Q89 230 69 188ZM185 187Q172 224 128 240Q165 224 182 186Z"/>
+  <path fill="url(#light)" d="M0 256C4 222 9 212 28 204L74 185L86 176L90 188L85 181L77 187L32 206L42 204Q22 210 14 220L17 213Q7 222 0 256Z"/>
+  <path fill="#0aba74" d="M168 181L170 176L182 185L229 204Q247 211 250 229Q243 213 225 205L213 202L218 205L180 187L171 180L164 194Z"/>
+  <path fill="#0b7152" d="M64 192L69 190Q49 208 40 229Q44 210 64 192M187 190L193 192Q211 211 215 227Q204 204 187 190"/>
+</svg>

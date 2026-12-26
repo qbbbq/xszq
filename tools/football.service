@@ -1,0 +1,27 @@
+[Unit]
+Description=Football game API
+After=network.target mysql.service mysqld.service
+ConditionPathExists=/opt/football/config/ready
+
+[Service]
+Type=simple
+User=football
+Group=football
+WorkingDirectory=/opt/football/current
+EnvironmentFile=/opt/football/config/football.env
+ExecStart=/opt/football/current/football
+Restart=on-failure
+RestartSec=15
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# MySQL uses /tmp/mysql.sock. PrivateTmp would hide the local socket.
+ReadOnlyPaths=/tmp
+
+[Install]
+WantedBy=multi-user.target

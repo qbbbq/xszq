@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+football-demo.db*
+football.exe
+/football

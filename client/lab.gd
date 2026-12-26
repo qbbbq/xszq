@@ -1,0 +1,213 @@
+extends "res://card_window.gd"
+
+const FRAME = preload("res://assets/lab_panel.png")
+const Order = preload("res://exchange_order.gd")
+var main:Dictionary
+var sub_card:Dictionary
+var pool:Array
+var choosing_material:=false
+var invalid_reason:=""
+const SOURCES=["同版 +1","普通强化卡","至尊强化卡"]
+const RESELECT_MATERIAL = -1
+const MAX_COST={1:1000,7:2000,2:5000,3:10000,4:20000,5:30000,6:50000,8:80000}
+
+enum Mode { ENHANCE, FUSE, DISMANTLE }
+
+func lab_tabs(active:Mode):
+	# 用同一背景的空白部分盖住原图上的五个页签。
+	image(board,region_texture(FRAME,Rect2(700,114,250,45)),130,114,540,45)
+	for i in Mode.size():
+		framed_button(board,["球员强化","球员合成","球员分解"][i],Rect2(136+i*119,120,112,34),app.switch_lab.bind(i),active==i,true,17,ButtonShape.PILL)
+	window_link("卡片背包",Rect2(871,120,125,34),app.show_tab.bind(2),18)
+
+func render(host):
+	open_window(host,FRAME,"Lab",func(_query):refresh_grid())
+	lab_tabs(Mode.ENHANCE)
+	var had_main:bool=app.selected>0
+	var chosen:=R.find(app.team.cards,"id",app.selected)
+	var resume:bool=app.selected_material!=0 and app.get_meta("lab_picking",false)
+	select_main(chosen if R.available(chosen) else {},resume)
+	if main.is_empty() and had_main:
+		center(work,"主卡"+card_reason(chosen)+"，请重新选择",365,255,550,34,18,YELLOW)
+
+func card_reason(card:Dictionary) -> String:
+	if card.get("locked",false):return "已锁定"
+	if card.get("frozen",false):return "已上架冻结"
+	if card.get("player_id")!=null:return "佩戴中"
+	if card.get("level",0)>=9:return "已达强化上限"
+	return "已失效"
+
+func select_main(card:Dictionary,resume:=false):
+	main=card
+	invalid_reason=""
+	var id:=int(main.get("id",0))
+	if id!=app.selected:
+		app.selected_material=0
+	app.selected=id
+	pool=R.materials(app.team.cards,main)
+	# 0 允许初次匹配；失效后跨同步保留重选状态，即使原卡恢复也不自动选中。
+	if app.selected_material==0 and not pool.is_empty():
+		app.selected_material=int(pool[0].id)
+	elif app.selected_material>0 and R.find(pool,"id",app.selected_material).is_empty():
+		invalid_reason="副卡"+card_reason(R.find(app.team.cards,"id",app.selected_material))
+		app.selected_material=RESELECT_MATERIAL
+	set_mode(resume and not pool.is_empty())
+
+func choose_source(index:int):
+	app.lab_source=index
+	set_mode(false)
+
+func set_mode(pick_material:bool):
+	if choosing_material!=pick_material:search.clear()
+	choosing_material=pick_material
+	# 同步会重建页面。更换时原编号只用于取消，不是可提交的副卡。
+	app.set_meta("lab_picking",pick_material)
+	sub_card=R.find(pool,"id",app.selected_material) if app.lab_source==0 and not pick_material else {}
+	refresh_work()
+	refresh_grid()
+
+func pick(card:Dictionary):
+	if choosing_material:
+		invalid_reason=""
+		app.selected_material=int(card.id)
+		set_mode(false)
+	elif card.get("frozen",false):
+		app.toast("已上架，请先撤单",false)
+	elif not R.available(card):
+		app.toast("请先卸下这张卡" if card.player_id!=null else "这张卡已锁定",false)
+	else:
+		select_main(card)
+
+func refresh_grid():
+	var marks:={}
+	if not main.is_empty():marks[int(main.id)]="主卡"
+	if app.lab_source==0 and not sub_card.is_empty():marks[int(sub_card.id)]="副卡"
+	var cards:Array=pool if choosing_material else app.team.cards
+	# 公共卡格以品质为数组下标，不将越界编号交给它渲染。
+	var visible_cards:=cards.filter(func(c):return MAX_COST.has(int(app.version(c).get("quality",0))))
+	draw_cards(matching(visible_cards),marks,pick)
+	for child in grid.get_children():
+		if child is Label and child.text=="已满级":child.text="强化满"
+	if cards.size()!=visible_cards.size():
+		center(grid,"未知品质卡片不可用",0,grid.custom_minimum_size.y,834,28,16,SILVER)
+		grid.custom_minimum_size.y+=28
+
+func growth_row(v:Dictionary):
+	var growth:=int(main.get("growth_level",1+floori(main.get("experience",0)/1000.0)))
+	var cost:=int(MAX_COST.get(int(v.get("quality",0)),0))
+	var coins:=int(app.team.get("wallet",{}).get("coins",0))
+	var reason:=""
+	if app.busy:reason="提交中"
+	elif not cost:reason="未知品质"
+	elif growth>=30:reason="已满级"
+	elif coins<cost:reason="金币不足"
+	text(work,"培养  LV%d  →  LV30"%growth,156,172,222,38,19,YELLOW,true)
+	text(work,"总价  %s 金币"%(str(cost) if cost else "--"),390,172,178,38,17)
+	text(work,"余额  %d"%coins,570,172,185,38,17,SILVER)
+	var status:Label=center(work,reason,753,172,100,38,17,Color("ff9d91") if growth<30 else SILVER)
+	var upgrade:Button=card_action("一键升级",Rect2(855,169,144,44),Callable(),true,reason.is_empty(),18)
+	if reason.is_empty():
+		upgrade.pressed.connect(func():
+			if app.busy:return
+			upgrade.disabled=true
+			status.text="提交中"
+			app.submit({"kind":"card_max","card_id":main.id,"expected_level":growth,"expected_cost":cost})
+		)
+	box(work,153,213,844,1,Color("555555"))
+
+func refresh_work():
+	app.player_hover.dismiss()
+	clear(work)
+	image(work,region_texture(PARTS,SLOT),228,226,86,86)
+	if main.is_empty():
+		center(work,"强化的球员卡",181,312,180,28,18,SILVER)
+		text(work,"请从下方选择一张球员卡强化或培养至 LV30",365,214,550,34,18)
+		return
+	var v:Dictionary=app.version(main)
+	growth_row(v)
+	if not MAX_COST.has(int(v.get("quality",0))):return
+	var level:=int(main.level)
+	tile(work,v,level,233,231)
+	center(work,"主卡  #%d"%main.id,177,311,188,22,16)
+	center(work,Order.card_progress(main),180,333,160,22,14,SILVER)
+	var main_button:=hit(Rect2(223,221,96,96),"移除主卡",select_main.bind({}),work)
+	main_button.name="LabMainCard"
+	app.attach_player_hover(main_button,v,main)
+	if level>=9:
+		text(work,"%s   %s   +9"%[v.name,R.title(v)],390,241,590,40,22,YELLOW,true)
+		text(work,"已达强化上限 +9",390,286,540,32,19)
+		text(work,"培养等级与强化等级独立，升级不消耗强化材料。",390,320,590,32,17,SILVER)
+		return
+	center(work,"+",318,231,45,76,32,YELLOW,true)
+	image(work,region_texture(PARTS,SLOT),368,226,86,86)
+	var source:int=app.lab_source
+	var item:=100+source
+	var stack:=R.find(app.team.get("items",[]),"item",item)
+	var count:=pool.size() if source==0 else R.usable(stack)
+	var reason:=""
+	if choosing_material:reason="请从下方选择副卡或取消更换"
+	elif source==0 and sub_card.is_empty():
+		reason=invalid_reason+"，请重选" if invalid_reason else ("请重选同版 +1" if count else "缺少同版 +1 卡")
+	elif source!=0 and count<=0:
+		reason=SOURCES[source]+("已锁定" if stack.get("locked",false) else "不足")
+	if reason:
+		var hint:="请选择副卡" if choosing_material else ("请重选同版 +1" if source==0 and count else reason)
+		center(work,hint,321,314,180,30,16,Color("ff9d91"))
+	elif source!=0:
+		item_icon(work,item,373,231,76)
+		center(work,SOURCES[source],332,314,158,30,17,YELLOW)
+	elif not sub_card.is_empty():
+		tile(work,v,1,373,231)
+		center(work,"副卡  #%d"%sub_card.id,339,311,144,22,16)
+		center(work,Order.card_progress(sub_card),340,333,160,22,14,YELLOW)
+		var material_button:=hit(Rect2(363,221,96,96),"更换副卡",set_mode.bind(not choosing_material),work)
+		material_button.name="LabMaterialCard"
+		app.attach_player_hover(material_button,v,sub_card)
+	center(work,"→",459,231,58,76,32,YELLOW,true)
+	image(work,region_texture(PARTS,SLOT),520,226,86,86)
+	tile(work,v,level+1,525,231)
+	var preview_hover:=Control.new()
+	place(work,preview_hover,525,231,76,76)
+	preview_hover.name="LabSuccessHover"
+	preview_hover.mouse_filter=Control.MOUSE_FILTER_PASS
+	var profile:=R.profile_for(app.team.get("version_profiles"),v.id)
+	app.attach_player_hover(preview_hover,v,{"level":level+1,"preview":true,
+		"growth_panel":R.preview_growth(profile,int(v.quality),main,level+1)})
+	center(work,"成功预览 +%d"%(level+1),496,314,134,30,17,YELLOW)
+	center(work,"%s   %s    +%d → +%d"%[v.name,R.title(v),level,level+1],158,355,484,32,19,YELLOW,true)
+	box(work,642,221,1,165,Color("626262"))
+	text(work,"强化成功率",671,214,120,36,18)
+	var chances:Array=app.team.supreme_enhancement_chances if source==2 else app.team.enhancement_chances
+	var chance:=str(chances[level-1]/100.0).trim_suffix(".0")+"%"
+	text(work,chance,802,211,175,40,24,YELLOW,true,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in SOURCES.size():
+		framed_button(work,SOURCES[i],Rect2(660+i*110,249,105,33),choose_source.bind(i),source==i,true,16,ButtonShape.PILL)
+	var stock:="可用 %d 张"%count
+	if source!=0:stock+="  冻结 %d 张"%int(stack.get("frozen",0))
+	if choosing_material or (source==0 and invalid_reason and count>0):stock=reason+"  ·  "+stock
+	center(work,stock,730,415,271,36,13 if stock.length()>16 else 16,Color("ff9d91") if reason else YELLOW)
+	var films:=R.stock(app.team,106)
+	if films==0:app.use_film=false
+	box(work,672,289,22,22,Color("141414"),SILVER,3)
+	if app.use_film:center(work,"✓",670,284,28,30,21,YELLOW,true)
+	text(work,"使用保护膜    × %d"%films,705,282,264,34,18,YELLOW if app.use_film else SILVER)
+	if films>0:hit(Rect2(666,283,314,33),"使用保护膜",toggle_film,work)
+	text(work,"失败不掉级，消耗一张膜并保留材料" if app.use_film else "失败不掉级，但会消耗一张材料",671,315,325,28,16,SILVER)
+	var enabled:bool=reason.is_empty() and not app.busy
+	var action:=Callable()
+	if enabled:
+		var data:={"kind":"enhance","card_id":main.id,"expected_level":level,"film":app.use_film}
+		if source==0:data.material_id=sub_card.id
+		else:data.item=item
+		action=app.submit.bind(data)
+		if source==0 and (sub_card.get("experience",0)>0 or sub_card.get("growth_level",1)>1):
+			var desc:="副卡 #%d：%s\n副卡被消耗时，其培养记录将永久丢失。\n"%[sub_card.id,Order.card_progress(sub_card)]
+			desc+="强化失败时保护膜会保留副卡。" if app.use_film else "即使强化失败也会消耗副卡。"
+			action=app.dialog.bind("确认强化",desc,"确认强化",action)
+	card_action("开始强化",Rect2(740,351,176,46),action,true,enabled,19,Vector2(5,4))
+	if source==0 and not pool.is_empty():
+		framed_button(work,"取消更换副卡" if choosing_material else "选择同版材料",Rect2(717,120,141,34),set_mode.bind(not choosing_material),false,true,16,ButtonShape.PILL)
+
+func toggle_film():
+	app.use_film=not app.use_film
+	refresh_work()
