@@ -32,7 +32,7 @@ func render(host,register:bool,lineup_a:bool):
 	var panel:=box(board,265,y,620,h,Color("292a2a"),Color("cccccc"),12)
 	panel.get_theme_stylebox("panel").set_border_width_all(3)
 	box(panel,3,3,614,49,Color("1b1b1b"),Color.TRANSPARENT,9)
-	image(panel,region_texture(FRAME,Rect2(382,72,590,25)),279,13,336,25)
+	image(panel,region_texture(FRAME,Rect2(382,72,590,25)),279,13,268,25)
 	var heading:="注册 A 版体验账号" if preview else ("创建你的俱乐部" if register else "经理登录")
 	text(panel,heading,26,4,246,47,23,Color.WHITE,true)
 	box(panel,16,65,588,h-81,Color("303131"),Color("606060"),8)
@@ -43,7 +43,8 @@ func render(host,register:bool,lineup_a:bool):
 	for label in servers:
 		picker.add_item(label)
 		if servers[label]==app.net.address:picker.select(picker.item_count-1)
-	place(panel,picker,343,5,243,42)
+	place(panel,picker,279,5,268,42)
+	app.music.anchor_login(panel)
 	picker.mouse_filter=Control.MOUSE_FILTER_STOP
 	picker.item_selected.connect(func(index:int):
 		if app.busy:return

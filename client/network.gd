@@ -63,7 +63,7 @@ func send(path: String, data: Dictionary = {}, key := "") -> Dictionary:
 	var session:=token
 	var cached:=catalog
 	var url := address + path
-	if path in ["team","actions"]:
+	if path in ["team","actions","contests/start"]:
 		url+="?snapshot=1"
 		if cached.get("session")==session and cached.get("base")==base:url+="&catalog="+str(cached.tag).uri_encode()
 	if path in ["wallet","nations","nations/history","nations/replay","exchange/rules","exchange/listings","exchange/shop","exchange/mine","exchange/history"]:
@@ -81,10 +81,13 @@ func send(path: String, data: Dictionary = {}, key := "") -> Dictionary:
 	var reply: Array = await req.request_completed
 	req.queue_free()
 	var result:=decode_reply(path,reply)
-	if path in ["team","actions"] and token==session and address==base:
+	if path in ["team","actions","contests/start"] and token==session and address==base:
 		var state:Dictionary=result if path=="team" else result.get("team_snapshot",{})
 		if state.has("reuse_catalog"):
 			if state.reuse_catalog!=cached.get("tag") or not cached.has("versions"):
+				if path=="contests/start":
+					result.erase("team_snapshot")
+					return result
 				return {"error":"球员资料已过期，请重新加载。","status":0}
 			state.erase("reuse_catalog")
 			state.versions=cached.versions

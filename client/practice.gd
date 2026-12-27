@@ -33,6 +33,8 @@ var clock:Label
 var action:Label
 var controls:Control
 var summary:Control
+const MatchSound=preload("res://match_sound.gd")
+var sound:MatchSound
 var app
 
 static func integer(n,limit:int) -> bool:
@@ -312,6 +314,9 @@ var on_friendly_end:=Callable()
 
 func render(host,data:Dictionary,is_drill:=false):
 	if not playable(data):return
+	render_validated(host,data,is_drill)
+
+func render_validated(host,data:Dictionary,is_drill:=false):
 	name="Practice"
 	drill=is_drill
 	app=host
@@ -366,6 +371,11 @@ func render(host,data:Dictionary,is_drill:=false):
 	place(self,summary,0,0,1280,720)
 	refresh_buttons()
 	update_frame()
+	if "match_crowd" in app and (app.match_crowd or app.match_voice):
+		sound=MatchSound.new()
+		add_child(sound)
+		sound.setup(app)
+		sound.reset(index,elapsed==0)
 
 func refresh_buttons():
 	clear(controls)
@@ -390,6 +400,7 @@ func refresh_buttons():
 
 func toggle_pause():
 	paused=not paused
+	if sound:sound.set_paused(paused)
 	refresh_buttons()
 
 func default_speed() -> float:
@@ -401,6 +412,7 @@ func cycle_speed():
 
 func _process(delta:float):
 	advance(delta)
+	if sound and not paused and elapsed<FINAL:sound.update(report.events,index)
 
 # Reserve screen time for subsecond actions, then normalize to the original
 # match duration. Equal timestamps remain a single ordered group.
@@ -427,7 +439,7 @@ func advance(delta:float, match_seconds:=false):
 	else:
 		var events:Array=report.events
 		if index+1>=events.size():
-			finish()
+			finish(true)
 			return
 		var t:=inverse_lerp(events[index].get("ms",0),events[index+1].ms,elapsed*1000.0)
 		if actions:t=actions.progress(index,t,true)
@@ -438,7 +450,7 @@ func advance(delta:float, match_seconds:=false):
 			t=inverse_lerp(display_times[index],display_times[index+1],cursor)
 			if actions:t=actions.progress(index,t,false)
 			elapsed=lerpf(events[index].get("ms",0),events[index+1].ms,t)/1000.0
-	if Status.clock_ms(elapsed)>=5400000:finish()
+	if Status.clock_ms(elapsed)>=5400000:finish(true)
 	else:update_frame()
 
 func update_frame():
@@ -519,8 +531,9 @@ func update_frame():
 				break
 		preview_note.text=first+"\n"+second
 
-func finish():
+func finish(natural:=false):
 	if summary.get_child_count()>0:return
+	if sound:sound.stop(natural)
 	elapsed=FINAL
 	update_frame()
 	refresh_buttons()
@@ -552,6 +565,8 @@ func replay():
 	refresh_buttons()
 	update_frame()
 
+	if sound:sound.reset(index,true)
+
 func replay_skill():
 	clear(summary)
 	index=0
@@ -560,3 +575,4 @@ func replay_skill():
 	speed=default_speed()
 	refresh_buttons()
 	update_frame()
+	if sound:sound.reset(index,elapsed==0)

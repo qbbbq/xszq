@@ -21,6 +21,8 @@ var player_hover:PlayerHover
 var music_settings_path:="user://music.cfg"
 var game_settings_path:="" if OS.has_environment("CLUB_CHECK") else "user://game_settings.cfg"
 var auto_skip_matches:=false
+var match_crowd:=true
+var match_voice:=true
 var music:Music
 const NAV = ["俱乐部", "球队阵容", "卡片背包", "球员强化"]
 var net := Network.new()
@@ -62,6 +64,7 @@ func _ready():
 		music_settings_path=""
 	load_game_settings()
 	add_child(net)
+	add_child(preload("res://card_art.gd").new())
 	if net.get_script()==Network:net.add_child(preload("res://portrait_sync.gd").new())
 	for slot in range(3):
 		var c := Control.new()
@@ -82,20 +85,42 @@ func _ready():
 func load_game_settings():
 	var config:=ConfigFile.new()
 	if not game_settings_path.is_empty() and config.load(game_settings_path)==OK:
+		match_crowd=config.get_value("matches","crowd",true)!=false
+		match_voice=config.get_value("matches","voice",true)!=false
 		auto_skip_matches=config.get_value("matches","auto_skip",false)==true
 
 func toggle_match_skip():
 	auto_skip_matches=not auto_skip_matches
+	save_game_settings()
+
+func save_game_settings():
 	if game_settings_path.is_empty():return
 	var config:=ConfigFile.new()
 	config.set_value("matches","auto_skip",auto_skip_matches)
+	config.set_value("matches","crowd",match_crowd)
+	config.set_value("matches","voice",match_voice)
 	if config.save(game_settings_path)!=OK:toast("设置未能保存，本次仍然有效",false)
+
+func audio_setting(panel:Control,key:String,title:String,y:int):
+	var control:=button(panel,title,28,y,444,52,Callable(),false,true,20)
+	control.name=key
+	control.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	for state in ["normal","hover","pressed"]:control.get_theme_stylebox(state).content_margin_left=24
+	var value:Label=center(control,"",304,0,134,52,19,GOLD,true)
+	var refresh_value:=func():
+		value.text="已开启" if get(key) else "已关闭"
+		value.add_theme_color_override("font_color",Color("8eedab") if get(key) else MUTED)
+	refresh_value.call()
+	control.pressed.connect(func():
+		set(key,not get(key))
+		save_game_settings()
+		refresh_value.call())
 
 func open_game_settings():
 	if busy or team.is_empty() or layer.get_child_count()>0:return
 	player_hover.dismiss()
 	var shade:=screen_layer(layer,Color("00000099"))
-	var panel:=box(shade,390,215,500,290,Color("24272e"),Color("919aa5"),12)
+	var panel:=box(shade,390,148,500,424,Color("24272e"),Color("919aa5"),12)
 	center(panel,"游戏设置",0,8,500,48,25,GOLD,true)
 	box(panel,24,62,452,1,Color("555b64"))
 	var setting:=button(panel,"自动跳过比赛",28,85,444,54,Callable(),false,true,20)
@@ -111,8 +136,10 @@ func open_game_settings():
 		toggle_match_skip()
 		update.call())
 	center(panel,"正式比赛直接结算，练习赛、演练和回放正常播放。",12,148,476,44,17,MUTED)
-	dialog_button(panel,"新手引导",55,212,185,48,open_guide).name="ReplayGuide"
-	dialog_button(panel,"完成",260,212,185,48,clear.bind(layer),true)
+	audio_setting(panel,"match_crowd","球场环境声",201)
+	audio_setting(panel,"match_voice","中文解说",265)
+	dialog_button(panel,"新手引导",55,346,185,48,open_guide).name="ReplayGuide"
+	dialog_button(panel,"完成",260,346,185,48,clear.bind(layer),true)
 
 func open_guide():
 	if busy or tab!=0 or team.is_empty():return

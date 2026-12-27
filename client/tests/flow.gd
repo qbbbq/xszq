@@ -12,6 +12,7 @@ var finished_tracks:=0
 func check_music() -> bool:
 	if not check(is_instance_valid(soundtrack) and ui.music.player==soundtrack and soundtrack.playing and not soundtrack.stream_paused,"音乐被中断或播放器被替换"):return false
 	var players:Array=ui.find_children("*","AudioStreamPlayer",true,false)
+	players=players.filter(func(p):return not p.is_in_group(&"match_sound"))
 	players.erase(ui.layer.get_node_or_null("FriendlyReward/FriendlySound"))
 	if not check(players==[soundtrack] and ui.music.toggle.is_visible_in_tree(),"背景音乐重叠或开关不可见"):return false
 	var t:=soundtrack.get_playback_position()
@@ -560,7 +561,7 @@ func check_offline_red_black():
 		elif not check("报名参赛" in buttons,"未进入联赛"):return
 		await touch("关闭",ui.layer)
 	var daily:=["contests/friendly-daily",{}]
-	var expected:=[daily,["friendly/reward",{}],["contests/preview",{"kind":"friendly","opponent":0}],["contests/start",{"id":1}],daily,["contests/league",{}],daily,["nations",{}]]
+	var expected:=[daily,["contests/preview",{"kind":"friendly","opponent":0}],["contests/start",{"id":1}],daily,["contests/league",{}],daily,["nations",{}]]
 	if not check(ui.net.requests==expected,"友谊赛匹配后直接开赛一次，联赛和国家挑战赛仅查询"):return
 	ui.net.requests.clear()
 	ui.tab=1

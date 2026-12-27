@@ -49,7 +49,7 @@ try {
     $env:APPDATA = $profile
     $env:LOCALAPPDATA = Join-Path $ToolRoot 'export-cache'
     $env:CLUB_CHECK = '1'
-    # Work from public client files only. Do not include local music or reference collections.
+    # Only tracked game sources plus the verified card pack. Never copy local music.
     $work = Join-Path $output ('build-' + [guid]::NewGuid())
     $source = Join-Path $work 'client'
     $files = git -C $project -c core.quotepath=false ls-files --cached --others --exclude-standard -- client
@@ -62,6 +62,12 @@ try {
         [void][IO.Directory]::CreateDirectory((Split-Path $dest -Parent))
         [IO.File]::Copy($path, $dest)
     }
+    # A local content-addressed card pack, never bundled from an arbitrary folder.
+    $art = [IO.File]::ReadAllText((Join-Path $source 'card_art_index.json')) | ConvertFrom-Json
+    if ($art.file -notmatch '^club-art-[0-9a-f]{16}\.bin$') { throw 'Invalid card pack filename' }
+    $pack = Join-Path (Join-Path $output 'packages') $art.file
+    if (!(Test-Path -LiteralPath $pack) -or (Get-FileHash -LiteralPath $pack).Hash -ne $art.sha256) { throw 'Build card art with tools/build-card-art.py first' }
+    [IO.File]::Copy($pack,(Join-Path $source $art.file))
     $preset = [IO.File]::ReadAllText("$source\export_presets.cfg").Split([string[]]@('[preset.2]'),[StringSplitOptions]::None)[0]
     if ($preset -notmatch 'version/name="(\d+\.\d+\.\d+)"') { throw 'Missing Android version' }
     $version = $Matches[1]
@@ -86,6 +92,7 @@ try {
         if ($LASTEXITCODE -or !$info[0].StartsWith("package: name='cn.whysss.football' versionCode='$code' versionName='$version' ") -or !($info -contains "sdkVersion:'24'")) { throw 'Package, Android SDK or version mismatch' }
         $entries = & "$build\aapt.exe" list candidate.apk
         if ($LASTEXITCODE -or ($entries -match 'assets/music/|\.mp3|\.mp3str')) { throw 'Unexpected audio assets' }
+        if (!($entries -contains ("assets/" + $art.file)) -or !($entries -match 'overture[.]ogg[.]import$')) { throw 'Card pack or bundled music missing' }
         & "$build\zipalign.exe" -c -P 16 4 candidate.apk
         if ($LASTEXITCODE) { throw 'Alignment check failed' }
     } finally { Pop-Location }

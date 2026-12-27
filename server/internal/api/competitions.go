@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"football/internal/game"
+	"football/internal/match"
 	"github.com/gin-gonic/gin"
 )
 
@@ -210,6 +211,17 @@ func registerContests(g *gin.RouterGroup, s *game.Service) {
 			}
 			if op == "start" {
 				result, err := s.StartContest(c.GetUint64("owner"), in.ID)
+				// Only opt-in clients consume the post-settlement roster. A failed
+				// read must not turn a committed kickoff into a retryable write.
+				if err == nil && c.Query("snapshot") == "1" {
+					if state, readErr := s.Snapshot(c.GetUint64("owner")); readErr == nil {
+						c.JSON(200, struct {
+							match.Report
+							Team any `json:"team_snapshot"`
+						}{result, compactTeam(state, c.Query("catalog"))})
+						return
+					}
+				}
 				contestResponse(c, result, err)
 			} else {
 				result, err := s.ContestReplay(c.GetUint64("owner"), in.ID)

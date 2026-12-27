@@ -133,7 +133,7 @@ func exercise(settings: String, unwritable: String) -> bool:
 	var previous_size:=root.size
 	root.size=Vector2i(1280,1000)
 	await process_frame
-	ui.team={"manager":"测试","club":"测试队","players":[],"cards":[],"wallet":{"coins":0,"films":0}}
+	ui.team={"manager":"测试","club":"测试队","players":[],"cards":[],"versions":[],"wallet":{"coins":0,"films":0}}
 	for tab in [0,2,3]:
 		ui.show_tab(tab)
 		await process_frame

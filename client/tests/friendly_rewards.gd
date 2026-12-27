@@ -249,19 +249,24 @@ func check_contests(net):
 	ui.open_contests()
 	net.replay={"clubs":["仅一队"],"score":[1]}
 	net.rewards=[state(2)]
+	node("Contests").confirmed_idle_until=0
 	await node("Contests").preview("friendly",0)
 	await settle()
 	check(node("FriendlyPick3")!=null and net.calls.back()==["contests/replay",{"id":42}],"预览前恢复")
 	check(node("FriendlyUnavailable")!=null and not node("FriendlyScore"),"少数据不显示旧比分且可领奖")
 	ui.open_contests()
-	net.rewards=[{"state":"idle","vouchers":10},report,state(1),state(1,4)]
+	# 模拟上次待翻牌已结清，场次接口给出了最新的空闲状态。
+	ui.friendly_unsettled=false
 	net.players[0].experience=1100
+	var merged:Dictionary=report.duplicate(true)
+	merged.team_snapshot={"manager":"经理","club":"测试队","players":net.players.duplicate(true),"versions":[],"cards":[],"wallet":{"vouchers":10,"coins":3,"films":2}}
+	net.rewards=[merged,state(1),state(1,4)]
 	var start:int=net.calls.size()
 	var contests=node("Contests")
 	contests.preview("friendly",0)
 	contests.preview("friendly",0)
 	await settle()
-	check(net.calls.slice(start).map(func(c):return c[0])==["friendly/reward","contests/preview","contests/start","team","stamina"] and net.calls[start+2][1]=={"id":42} and not node("StartMatch"),"连点只匹配并直达开赛一次")
+	check(net.calls.slice(start).map(func(c):return c[0])==["contests/preview","contests/start","stamina"] and net.calls[start+1][1]=={"id":42} and not node("StartMatch"),"连点只匹配并直达开赛一次")
 	if not ui.page.has_node("Practice"):return
 	check(ui.team.players==net.players,"友谊赛结算同步成长")
 	check(net.calls.back()[0]=="stamina" and not node("FriendlyReward"),"新友谊赛开赛先刷新体能")

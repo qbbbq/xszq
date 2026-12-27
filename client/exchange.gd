@@ -123,17 +123,24 @@ func apply_filters():
 	params=next
 	load_page(1)
 
-func reload():load_page(number)
+# 缓存只在当前交易窗口有效；写入后绝不使用旧余额，也不重发写操作。
+var team_until:=0
+var rules_until:=0
+var pending:Dictionary={}
+var deadline:=0
+var sale_rows:Array=[]
 
-func current(serial:int,reply:Dictionary) -> bool:
-	if serial!=epoch:return false
-	if not reply.has("error"):return true
-	if reply.get("status")==401:app.session_expired(reply.error)
-	else:
-		clear(body)
-		center(body,reply.error,20,160,1034,50,19,GOLD)
-		button(body,"重新加载",454,235,166,40,reload)
-	return false
+func reload():
+	team_until=0
+	rules_until=0
+	load_page(number)
+
+func problem(message:String):
+	deadline=0
+	pending.clear()
+	clear(body)
+	center(body,message,20,160,1034,50,19,GOLD)
+	button(body,"重新加载",454,235,166,40,reload)
 
 func load_page(target:int,after_write:=false):
 	if app.busy and not after_write:return
@@ -142,65 +149,104 @@ func load_page(target:int,after_write:=false):
 	number=target
 	timers.clear()
 	expired=false
-	clear(body)
-	center(body,"正在同步…",0,160,1074,70,19,SILVER)
+	pending={}
+	deadline=0
 	balance.text=str(int(app.team.wallet.get("vouchers",0)))
-	# 写入后先回读资产，避免列表读取失败或关窗留下旧余额。
-	if after_write:app.wait_for_server(true)
-	app.net.message_request("team",{},team_loaded.bind(epoch,after_write))
-
-func team_loaded(team:Dictionary,serial:int,after_write:bool):
-	if serial!=epoch:return
-	if after_write and team.has("error") and team.get("status")!=401:
-		# 写请求已结束。保留全局操作锁，恢复路径只回读资产，不重发订单。
-		app.dialog("资产同步未完成","暂时无法获取最新资产，请重新同步后核对交易记录。",
-			"重新同步",load_page.bind(number,true),"退出登录",logout,app.overlay)
+	if after_write:
+		team_until=0
+		rules_until=0
+		sale_rows.clear()
+		app.wait_for_server(true)
+		app.net.message_request("team",{},written_team.bind(epoch))
 		return
-	if not current(serial,team):return
+	var now:=Time.get_ticks_msec()
+	var query:=params.merged({"page":number,"page_size":8})
+	if section==1:query.status="daily" if daily else "permanent"
+	var reads:={}
+	if now>=team_until:reads["team"]={}
+	if section!=2 or now>=rules_until:reads["exchange/"+PATHS[section]]={} if section==2 else query
+	if section==0:reads["exchange/mine"]={"page_size":1}
+	if reads.is_empty():
+		draw_page(rules)
+		return
+	deadline=now+10000
+	if section==2:
+		# 先展示现有背包，校验完成前不可提交订单。
+		draw_page({},true)
+	else:
+		clear(body)
+		center(body,"正在读取%s…"%TABS[section],0,160,1074,70,19,SILVER)
+	for path in reads:pending[path]=null
+	var serial:=epoch
+	for path in reads:
+		if serial!=epoch or pending.is_empty():break
+		app.net.message_request(path,reads[path],received.bind(serial,path))
+
+func apply_team(team:Dictionary):
 	app.team=team
 	app.sync_wallet_labels()
-	if after_write:app.wait_for_server(false)
+	team_until=Time.get_ticks_msec()+10000
+	sale_rows.clear()
 	var dot=app.page.find_child("HomeUnread",true,false)
 	if dot:dot.visible=team.get("unread_messages",0)>0
 	balance.text=str(int(team.wallet.get("vouchers",0)))
-	var query:=params.merged({"page":number,"page_size":8})
-	if section==1:query.status="daily" if daily else "permanent"
-	app.net.message_request("exchange/"+PATHS[section],{} if section==2 else query,page_loaded.bind(serial))
+
+func written_team(team:Dictionary,serial:int):
+	if serial!=epoch:return
+	if team.get("status")==401:return app.session_expired(team.error)
+	if team.has("error") or not team.get("wallet") is Dictionary:
+		app.dialog("资产同步未完成","暂时无法获取最新资产，请重新同步后核对交易记录。",
+			"重新同步",load_page.bind(number,true),"退出登录",logout,app.overlay)
+		return
+	apply_team(team)
+	app.wait_for_server(false)
+	load_page(number)
 
 func logout():
 	app.wait_for_server(false)
 	app.login_screen()
 
-func page_loaded(reply:Dictionary,serial:int):
-	if not current(serial,reply):return
-	time_base=int(reply.get("server_time",0))-Time.get_ticks_msec()
+func received(reply:Dictionary,serial:int,path:String):
+	if serial!=epoch or not pending.has(path):return
+	if reply.get("status")==401:return app.session_expired(reply.error)
+	if reply.has("error"):return problem(reply.error)
+	pending[path]=reply
+	if pending.values().has(null):return
+	var results:=pending
+	pending={}
+	deadline=0
+	if results.has("team"):
+		if not results.team.get("wallet") is Dictionary:return problem("球队资料不完整，请重试")
+		apply_team(results.team)
 	if section==0:
-		# team 不保证返回账号 ID，用自己的任一有效挂单识别卖家。
-		app.net.message_request("exchange/mine",{"page_size":1},seller_loaded.bind(serial,reply))
-	else:draw_page(reply)
+		var own=results["exchange/mine"].get("listings")
+		if not own is Array:return problem("摊位资料不完整，请重试")
+		seller=0 if own.is_empty() else int(own[0].seller_id)
+	var page:Dictionary=results.get("exchange/"+PATHS[section],rules)
+	if section==2:
+		for key in ["hours","max_listings","fee_bps","min_price","max_price"]:
+			if not (page.get(key) is int or page.get(key) is float):return problem("交易规则不完整，请重试")
+		if results.has("exchange/rules"):rules_until=Time.get_ticks_msec()+30000
+		rules=page
+	time_base=int(page.get("server_time",0))-Time.get_ticks_msec()
+	draw_page(page)
 
-func seller_loaded(own:Dictionary,serial:int,reply:Dictionary):
-	if not current(serial,own):return
-	seller=0 if own.listings.is_empty() else int(own.listings[0].seller_id)
-	draw_page(reply)
-
-func draw_page(reply:Dictionary):
+func draw_page(reply:Dictionary,checking:=false):
 	var rows:Array=reply.get("products",reply.get("listings",reply.get("trades",[])))
 	var total:=int(reply.get("total",0))
 	if section==2:
-		rules=reply
 		rows=inventory()
 		total=rows.size()
 		rows=rows.slice((number-1)*8,number*8)
 	var pages:=maxi(1,ceili(total/8.0))
-	if number>pages:
+	if number>pages and not checking:
 		load_page(pages)
 		return
 	clear(body)
 	if rows.is_empty():center(body,"暂无符合条件的商品或记录",0,160,1074,70,19,SILVER)
 	for i in rows.size():
 		if section==4:history(rows[i],i)
-		else:goods(rows[i],i)
+		else:goods(rows[i],i,checking)
 	if daily:
 		var clock:=text(body,"",8,438,350,40,18,GOLD)
 		clock.name="DailyClock"
@@ -208,6 +254,7 @@ func draw_page(reply:Dictionary):
 	elif section==1:
 		button(body,"橙卡包",8,440,162,37,open_draw.bind("orange"),true,true,17)
 		button(body,"元老卡包",180,440,162,37,open_draw.bind("veteran"),true,true,17)
+	elif checking:text(body,"正在核对交易规则和库存…",8,438,350,40,16,SILVER)
 	elif section==2:text(body,"有效期 %d 小时  ·  最多 %d 笔"%[rules.hours,rules.max_listings],8,438,350,40,16,SILVER)
 	button(body,"上一页",366,440,111,37,load_page.bind(number-1),false,number>1,17)
 	center(body,"%d / %d"%[number,pages],478,438,118,40,18)
@@ -221,20 +268,33 @@ func open_draw(pool:String):
 	preload("res://shop_draw.gd").new().open(self,pool)
 
 func inventory() -> Array:
+	if sale_rows.is_empty():
+		for kind in ["card","gear","item"]:
+			var assets=app.team.get({"card":"cards","gear":"equipment","item":"items"}[kind])
+			if not assets is Array:continue
+			for asset in assets:
+				if not asset is Dictionary or not Order.sellable(kind,asset):continue
+				if kind=="card" and (not asset.has("version_id") or not app.team.get("versions") is Array or app.version(asset).is_empty()):continue
+				sale_rows.append([kind,asset])
 	var rows:=[]
-	for kind in ["card","gear","item"]:
+	var start:=(number-1)*8
+	for entry in sale_rows:
+		var kind:String=entry[0]
 		if params.get("kind",kind)!=kind:continue
-		for asset in app.team.get({"card":"cards","gear":"equipment","item":"items"}[kind],[]):
-			if not Order.sellable(kind,asset):continue
-			var row:=Order.snapshot(app,kind,asset)
-			if params.has("name") and row.name.findn(params.name)<0:continue
-			if params.has("position") and params.position!=row.get("position") and not params.position in str(row.get("position_codes","")).split("/"):continue
-			if params.has("quality") and params.quality!=row.get("quality"):continue
-			if params.has("level") and params.level!=row.get("level"):continue
-			rows.append(row)
+		var asset:Dictionary=entry[1]
+		var info:Dictionary=app.version(asset) if kind=="card" else asset
+		if params.has("name") and str(info.get("name","")).findn(params.name)<0:continue
+		if params.has("position"):
+			if kind!="card":continue
+			var profile:=R.profile_for(app.team.get("version_profiles"),asset.version_id)
+			if params.position!=info.get("position") and not params.position in str(profile.get("position_codes",info.get("position_codes",""))).split("/"):continue
+		if params.has("quality") and params.quality!=info.get("quality"):continue
+		if params.has("level") and params.level!=asset.get("level"):continue
+		# 仅为可见的八格生成完整卡片快照。
+		rows.append(Order.snapshot(app,kind,asset) if rows.size()>=start and rows.size()<start+8 else null)
 	return rows
 
-func goods(row:Dictionary,i:int):
+func goods(row:Dictionary,i:int,checking:=false):
 	var p:=box(body,(i%4)*271,(i/4)*218,261,208,Color("161619"),Color("636366"),8)
 	box(p,3,3,255,37,Color("313135"),Color.TRANSPARENT,5)
 	var q:=int(row.get("quality",0))
@@ -290,7 +350,7 @@ func goods(row:Dictionary,i:int):
 		timers[clock]=int(row.expires_at)
 		button(p,"撤单",162,158,88,38,order.bind(row),false,true,17)
 	elif section==2:
-		button(p,"上架",41,158,179,38,order.bind(row),true,true,17).name="Sell%s%d"%[row.kind,row.get("id",row.get("item",0))]
+		button(p,"上架",41,158,179,38,order.bind(row),true,not checking,17).name="Sell%s%d"%[row.kind,row.get("id",row.get("item",0))]
 	else:
 		var own:=section==0 and int(row.seller_id)==seller
 		var enabled:=not own and (unlimited or count>0)
@@ -326,6 +386,7 @@ func after_order(result:Dictionary={}):
 	if not result.is_empty():app.toast(result.message,result.ok)
 
 func _process(_delta:float):
+	if deadline>0 and Time.get_ticks_msec()>=deadline:problem("网络响应超时，请重新加载")
 	if timers.is_empty():return
 	var now:=Time.get_ticks_msec()+time_base
 	if last_second!=now/1000:

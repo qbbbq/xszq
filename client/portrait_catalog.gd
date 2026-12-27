@@ -28,18 +28,28 @@ static func texture_for(profile:Dictionary) -> Texture2D:
 				if file.ends_with(".png"):files[file]=ROOT+file
 		if tree:tree.set_meta(FILE_CACHE,files)
 	var key=profile.get("portrait_file")
+	# 原目录中未绑定照片的版本用稳定的原创插画，不借用其他球员的照片。
+	if key is String and key=="face_default.png" and (OS.has_feature("web") or OS.has_feature("android")):
+		var source=str(profile.get("source_id",""))
+		if source!="" and tree:
+			var faces:Dictionary=tree.get_meta(&"club_illustrations",{})
+			if not faces.has(source):
+				if faces.size()>=48:faces.erase(faces.keys()[0])
+				faces[source]=preload("res://assets/portraits/bot_avatar.gd").texture(source.hash())
+				tree.set_meta(&"club_illustrations",faces)
+			if faces[source]:return faces[source]
 	if is_sync(key):
 		var service:=tree.get_first_node_in_group(GROUP) if tree else null
 		if service:return service.synced(key)
 		key="face_default.png"
-	if not key is String or not files.has(key):return null
+	if not key is String:return null
 	# Keep the most recent two pages, never retaining per-account synced portraits.
-	if not tree:return load(files[key]) as Texture2D
+	if not tree:return load(files[key]) as Texture2D if files.has(key) else null
 	var recent:Dictionary=tree.get_meta(RECENT_CACHE,{})
 	var texture:Texture2D=recent.get(key)
 	if texture:recent.erase(key)
 	else:
-		texture=load(files[key]) as Texture2D
+		texture=load(files[key]) as Texture2D if files.has(key) else preload("res://card_art.gd").lookup("portraits/"+key)
 		if not texture:return null
 		if recent.size()>=36:recent.erase(recent.keys()[0])
 	recent[key]=texture

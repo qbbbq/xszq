@@ -168,6 +168,21 @@ func run():
 		check(false,"主城未打开交易所")
 		quit(1)
 		return
+	var first_reads:=net.team_reads
+	net.delayed="exchange/rules"
+	await click("我要出售")
+	check(find("Sellcard77")!=null and find("Sellcard77").disabled,"慢网先展示背包，规则未返回前不允许上架")
+	var window=find("Exchange")
+	window.deadline=1
+	await process_frame
+	await process_frame
+	check(find("重新加载")!=null,"请求未回调能主动超时恢复")
+	net.delayed=""
+	await click("重新加载")
+	check(find("Sellcard77")!=null and not find("Sellcard77").disabled,"重试成功后可上架")
+	await click("筛选")
+	check(net.team_reads==first_reads+1,"仅主动重试回读一次资产，切页和筛选不重复同步")
+	await click("交易大厅")
 	check(find("Buy45").disabled,"禁止自购")
 	check(has_text(find("Goods43").get_parent(),"经验 4200"),"交易大厅未显示挂单经验")
 	check(find("Filterkind").get_item_text(3)=="道具","分类覆盖所有道具")
@@ -533,7 +548,7 @@ func check_growth():
 	check(net.writes.size()==before+3 and find("自选兑换").disabled and has_text(app.layer,"至尊前锋"),"只读重试和奖励")
 	await click("确定")
 	await click("一键全部打开")
-	check(has_text(app.layer,"不错卡包 ×2") and has_text(app.layer,"传奇卡包 ×0"),"全开确认排除冻结锁定")
+	check(has_text(app.layer,"不错 ×2，传奇 ×0，橙卡 ×0，元老 ×0"),"全开确认排除冻结锁定")
 	await click("确认打开")
 	check(net.writes.back()[1]=={"kind":"open_all","nice_count":2,"legend_count":0},"全开显式零")
 	await click("确定")

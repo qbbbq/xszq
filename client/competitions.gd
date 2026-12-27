@@ -22,6 +22,7 @@ var recover_button:Button
 var can_match:=false
 var reading:=false
 var next_read:=0
+var confirmed_idle_until:=0
 
 func render(host,selection_only:=false):
 	app=host
@@ -109,6 +110,7 @@ func apply_daily(reply:Dictionary):
 		valid=valid and (value is int or value is float) and value>=0 and value==int(value)
 	valid=valid and reply.reset_in>=1 and reply.reset_in<=86400
 	can_match=valid and reply.played<reply.limit
+	confirmed_idle_until=Time.get_ticks_msec()+10000 if valid and not reply.pending else 0
 	next_read=Time.get_ticks_msec()+1000*(int(reply.reset_in) if valid else 5)
 	for b in match_buttons:
 		if not is_instance_valid(b) or not b.is_inside_tree():continue
@@ -292,7 +294,10 @@ func preview(kind:String,opponent:int):
 	if kind=="friendly":
 		while reading and is_inside_tree():await get_tree().process_frame
 		if not is_inside_tree() or not can_match or app.busy:return
-		if await app.recover_friendly() or not is_inside_tree():return
+		# 场次响应已同时检查待翻牌。只消费一次；过期、断线和冲突仍走恢复流程。
+		var fresh:bool=Time.get_ticks_msec()<confirmed_idle_until and not app.friendly_unsettled
+		confirmed_idle_until=0
+		if not fresh and (await app.recover_friendly() or not is_inside_tree()):return
 	var result:=await send("preview",{"kind":kind,"opponent":opponent})
 	if result.is_empty():return
 	var id=result.get("id")
@@ -333,8 +338,18 @@ func play(id:int,kind:String,replay:bool):
 	var friendly:=not replay and kind=="friendly"
 	var report:=await send("replay" if replay else "start",{"id":id},friendly)
 	if report.is_empty():return
-	if replay:show_report(report,kind)
-	else:await sync_growth(show_report.bind(report,kind,id if friendly else 0,true))
+	if replay:
+		show_report(report,kind)
+		return
+	var snapshot=report.get("team_snapshot")
+	report.erase("team_snapshot")
+	if snapshot is Dictionary and snapshot.get("players") is Array and snapshot.get("wallet") is Dictionary and snapshot.get("versions") is Array:
+		app.team=snapshot
+		app.sync_wallet_labels()
+		show_report(report,kind,id if friendly else 0,true)
+	else:
+		# 兼容旧服务或结算快照缺失；只重读球队，绝不重新开赛。
+		await sync_growth(show_report.bind(report,kind,id if friendly else 0,true))
 
 func sync_growth(after:Callable):
 	var session:String=app.net.token
@@ -366,7 +381,7 @@ func show_report(report:Dictionary,kind:String,friendly_id:=0,new_match:=false):
 		view.set_meta("friendly_id",friendly_id)
 		view.on_friendly_end=app.recover_friendly.bind(true)
 	view.contest_title=TITLES.get(kind,"联赛")
-	view.render(app,report)
+	view.render_validated(app,report)
 	app.clear(app.layer)
 	# 先收起赛事列表，再触发终场，避免清掉友谊赛翻牌层。
 	if new_match and app.auto_skip_matches:view.finish()

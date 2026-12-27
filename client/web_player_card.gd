@@ -84,7 +84,8 @@ static func wrap_text(value:String,width:float,first_width:float=-1) -> String:
 # Only local card frames, digits, flags and the arrow: a fixed set, not player data.
 static var card_art:Dictionary={}
 static func art(file:String) -> Texture2D:
-	if not card_art.has(file):card_art[file]=load(ASSETS+file)
+	if not card_art.has(file):
+		card_art[file]=load(ASSETS+file) if ResourceLoader.exists(ASSETS+file) else preload("res://card_art.gd").lookup("web_cards/"+file)
 	return card_art[file]
 
 func render(version:Dictionary,profile:Dictionary,mini:=false,hover:=false):
