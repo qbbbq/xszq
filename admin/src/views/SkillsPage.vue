@@ -328,7 +328,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
               <button type="button" :disabled="busy" data-showcase @click="showcase=true">技能展示动画</button>
               <button type="button" :disabled="busy" v-if="can('skills.edit')" @click="submit('reset')">{{editableProfile?'恢复仅资料':'恢复默认'}}</button>
             </div>
-            <SkillShowcase v-if="showcase" :name="showcaseName" :config="config" :description="description" @close="showcase=false" />
+            <SkillShowcase v-if="showcase" :skill-id="selected.id" :name="showcaseName" :config="config" :description="description" @close="showcase=false" />
           </form>
         </template>
         <p v-else>选择左侧版本，查看原始资料及实战参数。</p>

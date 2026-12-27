@@ -4,12 +4,14 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
 func registerAdminStatic(r *gin.Engine, dir string) {
+	registerStudioWeb(r, dir)
 	serve := func(c *gin.Context, name string, home bool) {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("X-Frame-Options", "DENY")
@@ -67,5 +69,55 @@ func registerAdminStatic(r *gin.Engine, dir string) {
 			return
 		}
 		c.Status(404)
+	})
+}
+
+// Only expose the release's Godot bundle, never arbitrary siblings of the admin root.
+func registerStudioWeb(r *gin.Engine, dir string) {
+	root := os.Getenv("SKILL_WEB_DIR")
+	if root == "" && dir != "" && filepath.Base(dir) == "admin" {
+		root = filepath.Join(dir, "..", "public", "play")
+	}
+	r.GET("/admin/studio/:asset", func(c *gin.Context) {
+		name := c.Param("asset")
+		switch name {
+		case "index.html", "index.js", "index.wasm", "index.pck", "index.png", "index.icon.png", "index.apple-touch-icon.png", "index.audio.worklet.js", "index.audio.position.worklet.js":
+		default:
+			c.Status(404)
+			return
+		}
+		if root == "" {
+			c.Status(404)
+			return
+		}
+		fsRoot, err := os.OpenRoot(root)
+		if err != nil {
+			c.Status(404)
+			return
+		}
+		defer fsRoot.Close()
+		f, err := fsRoot.Open(name)
+		if err != nil {
+			c.Status(404)
+			return
+		}
+		defer f.Close()
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			c.Status(404)
+			return
+		}
+		c.Header("X-Frame-Options", "SAMEORIGIN")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Cache-Control", "no-cache")
+		switch filepath.Ext(name) {
+		case ".wasm":
+			c.Header("Content-Type", "application/wasm")
+		case ".js":
+			c.Header("Content-Type", "text/javascript")
+		case ".pck":
+			c.Header("Content-Type", "application/octet-stream")
+		}
+		http.ServeContent(c.Writer, c.Request, name, info.ModTime(), f)
 	})
 }

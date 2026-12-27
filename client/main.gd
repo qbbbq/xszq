@@ -57,8 +57,16 @@ var bench_position := ""
 var tactics:=Tactics.new()
 var lineup_read_only:=false
 
+const SkillStudio=preload("res://skill_studio.gd")
+
 func _ready():
 	setup()
+	if SkillStudio.requested():
+		set_process(false)
+		net.free()
+		get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP
+		place(self,SkillStudio.new(),0,0,1280,720)
+		return
 	if "--local-trial" in OS.get_cmdline_user_args():
 		game_settings_path=""
 		music_settings_path=""

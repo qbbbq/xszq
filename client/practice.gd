@@ -36,6 +36,8 @@ var summary:Control
 const MatchSound=preload("res://match_sound.gd")
 var sound:MatchSound
 var app
+const SkillTrack=preload("res://skill_track.gd")
+var track:SkillTrack
 
 static func integer(n,limit:int) -> bool:
 	return (n is float or n is int) and n>=0 and n<=limit and n==int(n)
@@ -365,6 +367,10 @@ func render_validated(host,data:Dictionary,is_drill:=false):
 	action=text(self,"",149,655,532,56,20,Color.WHITE,true)
 	actor_photo=image(self,null,141,660,48,48)
 	actor_photo.name="MatchPortrait"
+	if preview_version==0 and "net" in app and app.net!=null and app.net.get_script()==preload("res://network.gd") and not app.net.token.is_empty():
+		track=SkillTrack.new()
+		track.bind(self)
+		app.net.message_request("skill-animations",{},receive_films)
 	controls=Control.new()
 	place(self,controls,0,0,1280,720)
 	summary=Control.new()
@@ -410,8 +416,13 @@ func cycle_speed():
 	speed=(1.0 if drill or preview_version>0 else 0.5) if speed==4 else speed*2
 	refresh_buttons()
 
+func receive_films(data:Dictionary):
+	if track and not data.has("error"):
+		track.prepare(data.get("items"),report,app.team.get("players",[]),nation_opponent,Status.clock_ms(elapsed))
+
 func _process(delta:float):
 	advance(delta)
+	if track and not paused and elapsed<FINAL:track.tick(Status.clock_ms(elapsed),delta*speed)
 	if sound and not paused and elapsed<FINAL:sound.update(report.events,index)
 
 # Reserve screen time for subsecond actions, then normalize to the original
@@ -533,6 +544,7 @@ func update_frame():
 
 func finish(natural:=false):
 	if summary.get_child_count()>0:return
+	if track:track.film.hide()
 	if sound:sound.stop(natural)
 	elapsed=FINAL
 	update_frame()
@@ -557,6 +569,7 @@ func finish(natural:=false):
 		settle.call()
 
 func replay():
+	if track:track.reset(0)
 	clear(summary)
 	index=0
 	elapsed=0.0

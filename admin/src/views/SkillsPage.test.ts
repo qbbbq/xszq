@@ -167,7 +167,7 @@ it('突破控制和防护完整保存重载，切换动作清理，直接扑救�
   await view.get('[data-showcase]').trigger('click')
   expect(view.get('.chips').text()).toContain('直接扑救 35%')
   expect(view.get('.chips').text()).toContain('扑救成功率 -10 个百分点')
-  expect(view.find('.actor.catch').exists()).toBe(true)
+  expect(view.get('iframe[title="Godot 比赛实景预览"]').attributes('src')).toContain('skill_studio=1')
   await view.get('[data-showcase-close]').trigger('click')
   await set('direct-save-toggle',false);await save();expect(saved()).not.toHaveProperty('direct_save')
   await set('direct-save-toggle',true);await set('trigger','shot');await save();expect(saved()).not.toHaveProperty('direct_save')

@@ -215,6 +215,7 @@ func New(s *game.Service, options ...AdminOptions) http.Handler {
 	registerAdminStatic(r, admin.WebDir)
 	v1 := r.Group("/v1", func(c *gin.Context) { c.Header("Cache-Control", "no-store") })
 	registerPortraits(v1, s)
+	registerLiveAnimations(v1, s)
 	// Admin-only reverse proxies may not forward the game /v1 prefix.
 	registerPortraits(r.Group("/admin/media"), s)
 	v1.POST("/register", func(c *gin.Context) {

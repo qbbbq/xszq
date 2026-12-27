@@ -192,6 +192,7 @@ func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 		}
 		c.JSON(200, p)
 	})
+	registerStudio(g, s)
 	g.GET("/skills", func(c *gin.Context) {
 		rows, err := s.Skills()
 		if err != nil {

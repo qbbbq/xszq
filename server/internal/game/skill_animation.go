@@ -1,0 +1,221 @@
+package game
+
+import (
+	"encoding/json"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Animation data is presentation-only. No scripts, URLs, probabilities or match state.
+type AnimationScene struct {
+	Kind  string `json:"kind"`
+	MS    int    `json:"ms"`
+	Color string `json:"color"`
+	Power int    `json:"power"`
+	Text  string `json:"text"`
+}
+type AnimationPlan struct {
+	Version int              `json:"version"`
+	SkillID uint64           `json:"skill_id"`
+	Name    string           `json:"name"`
+	Trigger string           `json:"trigger"`
+	Scenes  []AnimationScene `json:"scenes"`
+}
+type AnimationDraft struct {
+	Number   uint64        `json:"number"`
+	Prompt   string        `json:"prompt"`
+	Operator string        `json:"operator"`
+	Created  int64         `json:"created"`
+	Plan     AnimationPlan `json:"plan"`
+}
+type AnimationBook struct {
+	Revision  uint64           `json:"revision"`
+	History   []AnimationDraft `json:"history"`
+	Published *AnimationDraft  `json:"published"`
+}
+type skillAnimation struct {
+	ID        uint64 `gorm:"primaryKey;autoIncrement:false"`
+	Revision  uint64
+	History   string `gorm:"type:longtext"`
+	Published string `gorm:"type:text"`
+}
+
+var animationColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+func (p AnimationPlan) Valid() bool {
+	if p.Version != 1 || !safeCatalogID(p.SkillID) || strings.TrimSpace(p.Name) == "" || utf8.RuneCountInString(p.Name) > 64 || strings.IndexFunc(p.Name, unicode.IsControl) >= 0 || len(p.Scenes) < 3 || len(p.Scenes) > 8 {
+		return false
+	}
+	switch p.Trigger {
+	case "shot", "save", "intercept", "pass", "dribble", "mark":
+	default:
+		return false
+	}
+	total := 0
+	for i, f := range p.Scenes {
+		if f.MS < 300 || f.MS > 2500 || f.Power < 1 || f.Power > 5 || !animationColor.MatchString(f.Color) || utf8.RuneCountInString(f.Text) > 24 || strings.IndexFunc(f.Text, unicode.IsControl) >= 0 {
+			return false
+		}
+		switch {
+		case i == 0:
+			if f.Kind != "approach" {
+				return false
+			}
+		case i == len(p.Scenes)-1:
+			if f.Kind != "return" {
+				return false
+			}
+		default:
+			switch f.Kind {
+			case "focus", "aura", "lightning", "wreath", "impact", "shockwave", "wolf", "wind", "fire":
+			default:
+				return false
+			}
+		}
+		total += f.MS
+	}
+	return total <= 10000
+}
+func (s *Service) AnimationSkill(id uint64) (SkillRow, error) {
+	if !safeCatalogID(id) {
+		return SkillRow{}, ErrInvalid
+	}
+	var v gameVersion
+	if err := activeCatalogVersions(s.db).Where("v.id = ?", id).Scan(&v).Error; err != nil {
+		return SkillRow{}, err
+	}
+	if v.ID == 0 {
+		return SkillRow{}, ErrInvalid
+	}
+	var profile gameVersionProfile
+	if err := s.db.First(&profile, "version_id = ?", id).Error; err != nil {
+		return SkillRow{}, catalogNotFound(err)
+	}
+	if strings.TrimSpace(profile.Skill) == "" {
+		return SkillRow{}, ErrInvalid
+	}
+	return currentSkill(s.db, v, profile.profile())
+}
+func (s *Service) AnimationBook(id uint64) (AnimationBook, error) {
+	b := AnimationBook{History: []AnimationDraft{}}
+	var row skillAnimation
+	if err := s.db.Where("id = ?", id).Find(&row).Error; err != nil {
+		return b, err
+	}
+	b.Revision = row.Revision
+	if row.History != "" {
+		if err := json.Unmarshal([]byte(row.History), &b.History); err != nil {
+			return b, err
+		}
+	}
+	if row.Published != "" {
+		if err := json.Unmarshal([]byte(row.Published), &b.Published); err != nil {
+			return b, err
+		}
+	}
+	return b, nil
+}
+func animationMatches(row SkillRow, p AnimationPlan) bool {
+	return p.Valid() && row.ID == p.SkillID && p.Name == row.Edit.Skill && p.Trigger == row.Edit.Config.Trigger
+}
+
+// Compare-and-swap prevents an old browser tab from publishing over a newer edit.
+func (s *Service) EditAnimation(id, revision, number uint64, action, operator, prompt string, plan AnimationPlan) (AnimationBook, error) {
+	b, err := s.AnimationBook(id)
+	if err != nil {
+		return b, err
+	}
+	if b.Revision != revision {
+		return b, ErrConflict
+	}
+	b.Revision++
+	if action == "withdraw" {
+		if b.Published == nil {
+			return b, ErrInvalid
+		}
+		b.Published = nil
+	} else {
+		skill, err := s.AnimationSkill(id)
+		if err != nil {
+			return b, err
+		}
+		switch action {
+		case "save":
+			if !animationMatches(skill, plan) || utf8.RuneCountInString(prompt) > 800 {
+				return b, ErrInvalid
+			}
+			b.History = append([]AnimationDraft{{Number: b.Revision, Prompt: prompt, Operator: operator, Created: time.Now().Unix(), Plan: plan}}, b.History...)
+			if len(b.History) > 20 {
+				b.History = b.History[:20]
+			}
+		case "publish":
+			var pick *AnimationDraft
+			for i := range b.History {
+				if b.History[i].Number == number {
+					pick = &b.History[i]
+					break
+				}
+			}
+			if pick == nil || !skill.Enabled || !animationMatches(skill, pick.Plan) {
+				return b, ErrInvalid
+			}
+			b.Published = pick
+		default:
+			return b, ErrInvalid
+		}
+	}
+	history, err := json.Marshal(b.History)
+	if err != nil {
+		return b, err
+	}
+	row := skillAnimation{ID: id, Revision: b.Revision, History: string(history)}
+	if b.Published != nil {
+		live, err := json.Marshal(b.Published)
+		if err != nil {
+			return b, err
+		}
+		row.Published = string(live)
+	}
+	var result *gorm.DB
+	if revision == 0 {
+		result = s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
+	} else {
+		result = s.db.Model(&skillAnimation{}).Where("id = ? AND revision = ?", id, revision).Select("Revision", "History", "Published").Updates(&row)
+	}
+	if result.Error != nil {
+		return b, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return b, ErrConflict
+	}
+	return b, nil
+}
+func (s *Service) LiveAnimations() ([]AnimationPlan, error) {
+	out := []AnimationPlan{}
+	var rows []skillAnimation
+	if err := s.db.Select("id", "published").Where("published <> ?", "").Order("id").Find(&rows).Error; err != nil || len(rows) == 0 {
+		return out, err
+	}
+	skills, err := s.Skills()
+	if err != nil {
+		return out, err
+	}
+	enabled := map[uint64]SkillRow{}
+	for _, skill := range skills {
+		if skill.Enabled {
+			enabled[skill.ID] = skill
+		}
+	}
+	for _, row := range rows {
+		var d AnimationDraft
+		if json.Unmarshal([]byte(row.Published), &d) == nil && animationMatches(enabled[row.ID], d.Plan) {
+			out = append(out, d.Plan)
+		}
+	}
+	return out, nil
+}

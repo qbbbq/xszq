@@ -264,6 +264,6 @@ func migrateTeams(db *gorm.DB) error {
 	if err := db.AutoMigrate(&gameQuestReceipt{}, &gameQuestRecord{}); err != nil {
 		return err
 	}
-	return db.AutoMigrate(&adminDirectory{}, &AdminEvent{}, &gameMessage{}, &gameAnnouncement{}, &gameLineup{}, &gameTactics{}, &gameBotRequest{}, &gameTeamReference{}, &gameContest{},
+	return db.AutoMigrate(&adminDirectory{}, &AdminEvent{}, &skillAnimation{}, &gameMessage{}, &gameAnnouncement{}, &gameLineup{}, &gameTactics{}, &gameBotRequest{}, &gameTeamReference{}, &gameContest{},
 		&gameLeagueSeason{}, &gameLeagueEntry{}, &gameLeagueMatch{}, &gameResistance{}, &gameSkillOverride{}, &gameSkillConflict{})
 }

@@ -58,7 +58,7 @@ func send(path: String, data: Dictionary = {}, key := "") -> Dictionary:
 	var headers := PackedStringArray(["Content-Type: application/json"])
 	if token != "": headers.append("Authorization: Bearer " + token)
 	if key != "": headers.append("Idempotency-Key: " + key)
-	var method := HTTPClient.METHOD_GET if path in ["team","draw","quests","stamina","friendly/reward","cards/dismantle-batch/receipt"] or (path in ["lineup","tactics"] and data.is_empty()) else HTTPClient.METHOD_POST
+	var method := HTTPClient.METHOD_GET if path in ["skill-animations","team","draw","quests","stamina","friendly/reward","cards/dismantle-batch/receipt"] or (path in ["lineup","tactics"] and data.is_empty()) else HTTPClient.METHOD_POST
 	var base:=address
 	var session:=token
 	var cached:=catalog
