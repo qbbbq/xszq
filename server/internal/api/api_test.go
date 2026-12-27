@@ -176,7 +176,7 @@ func TestTeamVersionProfiles(t *testing.T) {
 		}
 		profile["level"] = nil
 		profile["attribute_source"] = "estimated"
-		profile["growth_factor"] = map[int]float64{1: 100, 7: 105, 2: 110, 3: 120, 4: 120, 5: 100, 6: 100, 8: 100}[int(row.Quality)]
+		profile["growth_factor"] = map[int]float64{1: 100, 7: 105, 2: 110, 3: 120, 4: 120, 5: 124, 6: 124, 8: 128}[int(row.Quality)]
 		named, ok := team.Profiles[id]["base_attributes"].(map[string]any)
 		raw, err := json.Marshal(named)
 		var values attributes.Values

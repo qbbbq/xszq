@@ -79,7 +79,7 @@ func TestCrownCatalog(t *testing.T) {
 	p := x.VersionProfiles[105]
 	expectedProfile := sourceTestProfiles(t)[105]
 	expectedProfile.SourceID = want.SourceID
-	expectedProfile.GrowthFactor = 100 // 定制版本未单独配置时按 1.00 成长。
+	expectedProfile.GrowthFactor = 124 // 时刻版未单独配置时的默认成长。
 	if !reflect.DeepEqual(p.playerProfile, expectedProfile) || p.SkillStatus != "implemented" {
 		t.Fatalf("crown profile: %+v", p)
 	}

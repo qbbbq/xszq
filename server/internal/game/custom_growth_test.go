@@ -6,6 +6,51 @@ import (
 	"football/internal/cards"
 )
 
+func TestGrowthDefaultsAndOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		quality  cards.Quality
+		factor   int
+		editable bool
+	}{
+		{cards.Green, 100, false}, {cards.Blue, 105, false}, {cards.Purple, 110, false},
+		{cards.Orange, 120, false}, {cards.Veteran, 120, false},
+		{cards.Legend, 124, true}, {cards.Red, 124, true}, {cards.Supreme, 128, true},
+	} {
+		for _, custom := range []int{-1, 0, 1, 100, 119, 137, 500, 501} {
+			want := tc.factor
+			if tc.editable && custom >= 1 && custom <= 500 {
+				want = custom
+			}
+			if got := growthFactor(tc.quality, custom); got != want {
+				t.Fatalf("quality=%d custom=%d got=%d want=%d", tc.quality, custom, got, want)
+			}
+		}
+	}
+}
+
+func TestGrowthExplicitOnePreserved(t *testing.T) {
+	db := database(t)
+	s := New(db, true)
+	// Two versions of the same player and quality; only one has an override.
+	check(t, s.SetCustomGrowth(105, 100))
+	x := Snapshot{Cards: []gameCard{{VersionID: 105, Level: 1, Experience: 29000}, {VersionID: 104, Level: 1, Experience: 29000}}}
+	check(t, x.loadPlayerStats(db, []uint64{104, 105}))
+	for i, c := range x.Cards {
+		p := x.VersionProfiles[c.VersionID]
+		want := []int{100, 124}[i]
+		got, err := s.CustomGrowth(c.VersionID)
+		check(t, err)
+		if got != want || p.GrowthFactor != want || c.GrowthPanel == nil || c.GrowthPanel.Attributes != p.BaseAttributes.Growth(30, 1, want) {
+			t.Fatalf("version=%d admin=%d profile=%d panel=%+v", c.VersionID, got, p.GrowthFactor, c.GrowthPanel)
+		}
+		product, err := cardProduct(db, Asset{Kind: "card"}, c.VersionID, 1, 29000)
+		check(t, err)
+		if product.GrowthPanel != *c.GrowthPanel {
+			t.Fatal("listing and card disagree", c.VersionID)
+		}
+	}
+}
+
 func TestCustomGrowthSnapshots(t *testing.T) {
 	db := database(t)
 	check(t, migrateCustomGrowth(db))
@@ -23,7 +68,7 @@ func TestCustomGrowthSnapshots(t *testing.T) {
 		check(t, db.Model(&gameVersion{}).Where("id = ?", version).Update("quality", quality).Error)
 		factor, err := s.CustomGrowth(version)
 		check(t, err)
-		if factor != 100 {
+		if factor != []int{124, 124, 128}[i] {
 			t.Fatal(version, factor)
 		}
 		check(t, s.SetCustomGrowth(version, []int{150, 1, 500}[i]))

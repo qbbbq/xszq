@@ -12,7 +12,7 @@ func TestQualityGrowthPanels(t *testing.T) {
 	base := attributes.Uniform([5]int{100, 100, 100, 100, 100})
 	x := Snapshot{}
 	profiles := map[uint64]playerProfile{}
-	want := []int{147, 150, 153, 153, 147, 147, 148, 147}
+	want := []int{147, 150, 153, 153, 154, 154, 148, 155}
 	for i := range want {
 		id := uint64(i + 1)
 		profiles[id] = playerProfile{BaseAttributes: base, BaseStats: base.Summary()}

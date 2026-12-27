@@ -35,7 +35,9 @@
 |`equipment[]`|`base_attributes` 是该类装备 +0 的加成，`attributes` 是按实例 `level` 强化后的加成，`bonus` 是其五维概览。保留佩戴、锁定、冻结等原字段。|
 |`lineup.slot_attributes[]`|有效首发阵型才返回。按 `slot_id` 对应 `lineup.slots[slot_id-1]` 的实例 ID。`base_attributes` 已逐项折算位置适应度；`final_attributes` 含本方阵型，未含对方克制和赛中效果。|
 
-球员成长用 `growth_level` 而非资料 `level`。每项按基础值分别取整：成长 `(growth_level-1)%`，同版本佩戴卡 `2 × 卡等级 %`，每件装备按自己的基础值乘 `(100+10 × 强化等级)%` 后再求和。基础射门 200、LV30、卡 +9、鞋基础射门 20 且 +9，最终 `200+58+36+38=332`。旧装备组加成等额复制给组内三项。旧数组保持兼容，逐项取整可令综合有差额：`stats = base_stats + growth_bonus + card_bonus + gear_bonus + rounding_delta`（同下标）。面板直接用服务端 `stats`，不要再叠加增量。
+球员成长用 `growth_level` 而非资料 `level`。客户端预览应使用服务端版本资料中的 `growth_factor`（每级百分比的百分之一，120 表示每级 1.20%），不要由品质编号大小推断。默认值：绿 100、蓝 105、紫 110、橙和元老 120、传奇和时刻 124、至尊 128。传奇、时刻、至尊的有效单版本配置（1～500，包括 100）优先。只影响等级增量，不修改基础评分、经验、强化或已冻结的战报和历史成交快照。
+
+每项按基础值分别取整：成长 `round(基础值 × (growth_level-1) × growth_factor / 10000)`，同版本佩戴卡 `2 × 卡等级 %`，每件装备按自己的基础值乘 `(100+10 × 强化等级)%` 后再求和。基础射门 200、系数 100、LV30、卡 +9、鞋基础射门 20 且 +9，最终 `200+58+36+38=332`。旧装备组加成等额复制给组内三项。旧数组保持兼容，逐项取整可令综合有差额：`stats = base_stats + growth_bonus + card_bonus + gear_bonus + rounding_delta`（同下标）。面板直接用服务端 `stats`，不要再叠加增量。
 
 - `POST /v1/contests/visit`：`players[].profile.base_attributes` 为版本基础，`players[].attributes` 为实例值，与该项的 `stats` 对应。
 - `GET /v1/exchange/listings`、`/v1/exchange/shop`、`/v1/exchange/history` 及对应后台接口：商品 `attributes` 与 `stats` 同口径。卡片为该版本基础，`level` 和 `experience` 单列，不带卖方装备和临时状态；装备为该实例强化后的加成。普通道具不展示属性。旧历史不从当前目录补算；缺少属性或全零而 `stats` 非零时只展示旧五维。合法全零不能替换为默认球员。

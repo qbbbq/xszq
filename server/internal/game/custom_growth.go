@@ -21,6 +21,11 @@ func configurableGrowth(q cards.Quality) bool {
 }
 
 func growthFactor(q cards.Quality, custom int) int {
+	// An explicit version setting, including 1.00, always wins over defaults.
+	if configurableGrowth(q) && custom >= 1 && custom <= 500 {
+		return custom
+	}
+	// Hundredths of one percent per level. Quality IDs are not rank ordered.
 	switch q {
 	case cards.Blue:
 		return 105
@@ -28,11 +33,13 @@ func growthFactor(q cards.Quality, custom int) int {
 		return 110
 	case cards.Orange, cards.Veteran:
 		return 120
+	case cards.Legend, cards.Red:
+		return 124
+	case cards.Supreme:
+		return 128
+	default:
+		return 100
 	}
-	if configurableGrowth(q) && custom >= 1 && custom <= 500 {
-		return custom
-	}
-	return 100
 }
 
 func (s *Service) CustomGrowth(id uint64) (int, error) {
