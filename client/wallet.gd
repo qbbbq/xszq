@@ -1,4 +1,4 @@
-﻿extends "res://art_board.gd"
+extends "res://art_board.gd"
 
 const ICON = preload("res://assets/voucher.svg")
 const PAGE_SIZE = 10
@@ -7,7 +7,7 @@ const EDGE = Color("606062")
 const DARK = Color("19191b")
 const CHAMPAGNE = Color("ffda8c")
 const EXPENSE = Color("bcbcc0")
-const SOURCE_LABELS = {"opening":"期初余额","dismantle":"分解球员卡","card_max":"球员卡一键升级","admin_grant":"管理员发放","admin_deduct":"管理员扣减","friendly_extra":"友谊赛额外抽取","shop_buy":"系统购买","shop_draw":"商城抽卡","exchange_buy":"交易买入","exchange_sell":"交易卖出","bench_expand":"替补席扩充","quest":"任务奖励","nation":"国家挑战赛"}
+const SOURCE_LABELS = {"opening":"期初余额","starter_kit":"新手礼包","dismantle":"分解球员卡","card_max":"球员卡一键升级","admin_grant":"管理员发放","admin_deduct":"管理员扣减","friendly_extra":"友谊赛额外抽取","shop_buy":"系统购买","shop_draw":"商城抽卡","exchange_buy":"交易买入","exchange_sell":"交易卖出","bench_expand":"替补席扩充","quest":"任务奖励","nation":"国家挑战赛"}
 
 var currency:="coins"
 var filter_type:="all"

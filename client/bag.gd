@@ -138,6 +138,7 @@ func asset_state(asset:Dictionary) -> String:
 	return "可用"
 
 func draw_assets(kind:String,assets:Array,asset:Dictionary,key:String):
+	cells.clear()
 	clear(grid)
 	scroll.scroll_vertical=0
 	grid.custom_minimum_size=Vector2(834,336)
@@ -215,7 +216,7 @@ func item_actions(asset:Dictionary):
 			card_action("使用",rect,app.choose_target.bind(targets,asset),true,count>0 and not targets.is_empty())
 			if targets.is_empty():text(work,"暂无未满级球员",825,273,175,46,16,SILVER)
 		105:card_action("前往装备",rect,app.open_gear,true,count>0)
-		107,108:
+		107,108,110,111:
 			var open:Callable=app.submit.bind({"kind":"open_pack","item":item})
 			card_action("打开一个",rect,app.dialog.bind("打开卡包","消耗 %s ×1，随机获得一张对应品质 +1 球员卡。"%asset.name,"确认打开",open),true,count>0)
 		109:
@@ -225,10 +226,15 @@ func item_actions(asset:Dictionary):
 			center(work,"200 碎片",828,245,160,30,16,YELLOW)
 	var nice:=R.stock(app.team,107)
 	var legend:=R.stock(app.team,108)
-	var all:Callable=app.submit.bind({"kind":"open_all","nice_count":nice,"legend_count":legend})
-	var desc:="不错卡包 ×%d，传奇卡包 ×%d\n不包含锁定、冻结的卡包和至尊碎片。"%[nice,legend]
-	card_action("一键全部打开",Rect2(166,344,224,46),app.dialog.bind("打开全部可用卡包",desc,"确认打开",all),true,nice+legend>0)
-	text(work,"可开 %d 包"%(nice+legend),402,344,218,46,17,SILVER)
+	var orange:=R.stock(app.team,110)
+	var veteran:=R.stock(app.team,111)
+	var total:=nice+legend+orange+veteran
+	var data:={"kind":"open_all","nice_count":nice,"legend_count":legend}
+	if orange+veteran>0:data.merge({"orange_count":orange,"veteran_count":veteran})
+	var all:Callable=app.submit.bind(data)
+	var desc:="不错 ×%d，传奇 ×%d，橙卡 ×%d，元老 ×%d\n不包含锁定、冻结的卡包和至尊碎片。"%[nice,legend,orange,veteran]
+	card_action("一键全部打开",Rect2(166,344,224,46),app.dialog.bind("打开全部可用卡包",desc,"确认打开",all),true,total>0)
+	text(work,"可开 %d 包"%total,402,344,218,46,17,SILVER)
 
 func open_lab(item:int):
 	app.show_tab(3)
@@ -323,7 +329,6 @@ func details(card:Dictionary):
 	var v:Dictionary=app.version(card)
 	var options:Array=app.players_for(card)
 	var active:=R.available(card)
-	var identity:="%s  %s  +%d  #%d"%[v.name,R.title(v),card.level,card.id]
 	var icon:=Control.new()
 	place(work,icon,179,204,76,76)
 	icon.scale=Vector2.ONE*1.55
@@ -354,9 +359,8 @@ func details(card:Dictionary):
 	text(work,progress,325,308,305,29,17,YELLOW)
 	box(work,639,192,1,189,Color("666666"))
 	text(work,hint,180,362,450,30,17,SILVER)
-	var use_desc:="%s\n招募到替补席，恢复%s。"%[identity,progress]
 	var use_card:Callable=app.submit.bind({"kind":"use","card_id":card.id})
-	card_action("使用球员卡",Rect2(660,213,160,46),app.dialog.bind("使用球员卡",use_desc,"确认使用",use_card),true,active and card.level==1 and not full)
+	card_action("使用球员卡",Rect2(660,213,160,46),use_card,true,active and card.level==1 and not full)
 	card_action("佩戴强化卡",Rect2(834,213,160,46),app.choose_target.bind(options,card),true,active and not options.is_empty())
 	card_action("前往强化",Rect2(660,282,160,46),app.show_tab.bind(3,int(card.id)),false,active)
 	if SkillPreview.supports(app.team,int(v.id)):

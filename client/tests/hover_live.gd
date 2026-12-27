@@ -98,6 +98,10 @@ func check_web(scope:Control,version:int,mini:=false) -> bool:
 		if not check(selected_photo!=null,"缺少版本对应的 mini 头像 #%d"%version):return false
 		scope=selected_photo.get_parent().get_parent()
 	var data:Dictionary=saved_remote.version_profiles[str(version)]
+	# Read-only lineup has no position penalty; it uses the server's equipped rating.
+	if ui.tab==1:
+		var actual:Dictionary=ui.R.find(saved_remote.players,"version_id",version)
+		data=data.merged({"rating":actual.effective_rating},true)
 	var v:Dictionary=ui.R.find(saved_remote.versions,"id",version)
 	var rating:=scope.find_child("WebRating",true,false)
 	if not check(rating!=null and rating.get_meta("value")==str(int(data.rating)),"评分必须来自真实版本快照 #%d"%version):return false

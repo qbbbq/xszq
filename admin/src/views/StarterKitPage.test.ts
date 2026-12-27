@@ -4,6 +4,20 @@ import ElementPlus, { ElSelectV2 } from 'element-plus'
 import StarterKitPage from './StarterKitPage.vue'
 
 const empty = { revision: 3, items: [], cards: [], gear: [] }
+it('允许单独发放新手点券，拒绝负数、小数和超上限数量', async () => {
+  const { view, save, http } = await open(empty)
+  const amount = view.get('[name=vouchers]')
+  for (const bad of ['-1', '1.5', '10000000']) {
+    await amount.setValue(bad)
+    expect(save.attributes('disabled')).toBeDefined()
+  }
+  await amount.setValue('888')
+  http.mockResolvedValueOnce(Response.json({ ...empty, revision: 4, vouchers: 888 }))
+  await save.trigger('click')
+  await flushPromises()
+  expect(JSON.parse(String(http.mock.calls[2][1]?.body))).toEqual({ ...empty, vouchers: 888 })
+  expect(view.text()).toContain('版本 4 · 已保存')
+})
 const kit = { revision: 3, items: [{ id: 8, quantity: 1 }], cards: [{ version_id: 8, level: 1, quantity: 1 }], gear: [{ kind: 'shoe', level: 0, quantity: 1 }] }
 const options = { items: [{ id: 8, name: '训练券' }], cards: [{ version_id: 8, name: '前锋', quality: 5 }], gear: [{ kind: 'shoe', name: '球鞋' }] }
 async function open(data = kit, catalog = Response.json(options)) {

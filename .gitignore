@@ -7,6 +7,11 @@
 *.key
 *.pfx
 *.p12
+*.jks
+*.keystore
+*.apk
+*.aab
+*.dpapi
 *.credential.xml
 *.local
 .DS_Store

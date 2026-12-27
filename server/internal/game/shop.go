@@ -175,7 +175,7 @@ func (s *Service) shop(owner uint64, f ExchangeFilter) (ShopPage, error) {
 		if _, err := lockExchange(tx); err != nil {
 			return err
 		}
-		q := tx.Model(&ShopProduct{}).Where("kind <> 'item' OR item BETWEEN ? AND ?", NormalItem, FragmentItem)
+		q := tx.Model(&ShopProduct{}).Where("kind <> 'item' OR item BETWEEN ? AND ?", NormalItem, VeteranPackItem)
 		if owner != 0 {
 			if _, err := loadAccount(tx.Where("is_bot = ?", false), owner); err != nil {
 				return err

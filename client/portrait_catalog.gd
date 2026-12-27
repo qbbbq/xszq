@@ -2,6 +2,7 @@ extends RefCounted
 
 const ROOT = "res://assets/portraits/"
 const GROUP := &"portrait_catalog"
+const RECENT_CACHE := &"club_recent_portraits"
 const FILE_CACHE := &"club_portrait_files"
 
 static func is_sync(key:Variant) -> bool:
@@ -15,12 +16,32 @@ static func texture_for(profile:Dictionary) -> Texture2D:
 	var tree:=Engine.get_main_loop() as SceneTree
 	var files:Dictionary=tree.get_meta(FILE_CACHE,{}) if tree else {}
 	if files.is_empty():
-		for file in ResourceLoader.list_directory(ROOT):
-			if file.ends_with(".png"):files[file]=ROOT+file
+		# Reading hundreds of individual import remaps stalls the first open in
+		# a source checkout. List exact imported filenames in one directory read.
+		if OS.has_feature("editor"):
+			for entry in DirAccess.get_files_at(ROOT):
+				if entry.ends_with(".png.import"):
+					var file:=entry.trim_suffix(".import")
+					files[file]=ROOT+file
+		else:
+			for file in ResourceLoader.list_directory(ROOT):
+				if file.ends_with(".png"):files[file]=ROOT+file
 		if tree:tree.set_meta(FILE_CACHE,files)
 	var key=profile.get("portrait_file")
 	if is_sync(key):
 		var service:=tree.get_first_node_in_group(GROUP) if tree else null
 		if service:return service.synced(key)
 		key="face_default.png"
-	return load(files[key]) as Texture2D if key is String and files.has(key) else null
+	if not key is String or not files.has(key):return null
+	# Keep the most recent two pages, never retaining per-account synced portraits.
+	if not tree:return load(files[key]) as Texture2D
+	var recent:Dictionary=tree.get_meta(RECENT_CACHE,{})
+	var texture:Texture2D=recent.get(key)
+	if texture:recent.erase(key)
+	else:
+		texture=load(files[key]) as Texture2D
+		if not texture:return null
+		if recent.size()>=36:recent.erase(recent.keys()[0])
+	recent[key]=texture
+	if not tree.has_meta(RECENT_CACHE):tree.set_meta(RECENT_CACHE,recent)
+	return texture

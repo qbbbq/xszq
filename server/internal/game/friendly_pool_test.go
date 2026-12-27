@@ -24,10 +24,19 @@ func TestFriendlyPoolPortraitManifest(t *testing.T) {
 	rows, err := UnifiedCatalog()
 	check(t, err)
 	checked := map[string]bool{}
+	// The public repository distributes the fallback PNG, not the optional portrait library.
+	// Keep the ordinary local test strict; only a declared public build may omit files.
+	public := os.Getenv("FOOTBALL_PUBLIC_ASSETS") == "1"
+	if !files["face_default.png"] {
+		t.Fatal("public fallback portrait missing")
+	}
 	for _, r := range rows {
 		name := r.PortraitFile
-		if !files[name] || r.PortraitDefault != (name == "face_default.png") {
+		if !unifiedPortraitPattern.MatchString(name) || r.PortraitDefault != (name == "face_default.png") {
 			t.Fatalf("version %d: invalid portrait %q default=%v", r.VersionID, name, r.PortraitDefault)
+		}
+		if !files[name] && public {
+			name = "face_default.png"
 		}
 		if !checked[name] {
 			data, err := os.ReadFile(filepath.Join(dir, name))

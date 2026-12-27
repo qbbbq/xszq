@@ -31,15 +31,17 @@ describe('球员信息列表', () => {
     expect(editor.props('clubs')).toEqual(['外地队'])
   })
   it('显示专属头像，默认、缺失和加载失败时使用游戏默认头像', async () => {
+    // The private portrait collection is deliberately absent on a clean CI checkout.
+    const portrait = 'sync_' + 'a'.repeat(64) + '.png'
     vi.mocked(listPlayers).mockResolvedValueOnce({...page(3),items:[
-      {...testPlayer(105),portrait_default:false,portrait_file:'h171_089.png'},
-      {...testPlayer(106),portrait_file:'h171_089.png',portrait_default:true},
+      {...testPlayer(105),portrait_default:false,portrait_file:portrait},
+      {...testPlayer(106),portrait_file:portrait,portrait_default:true},
       {...testPlayer(107),portrait_default:false,portrait_file:'missing.png'},
     ]})
     const wrapper=open(); await flushPromises()
     const images=wrapper.findAll('.player-name-cell img')
     expect(images).toHaveLength(3)
-    expect(images[0].attributes('src')).toContain('h171_089.png')
+    expect(images[0].attributes('src')).toBe('/v1/portraits/' + portrait)
     await images[0].trigger('error')
     for(const image of images) expect(image.attributes('src')).toContain('face_default.png')
     wrapper.unmount()

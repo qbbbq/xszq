@@ -1,7 +1,9 @@
 config_version=5
 
 [application]
-config/name="绿茵传奇 · 俱乐部"
+config/name="热血球球换旧版"
+config/use_custom_user_dir.windows=true
+config/custom_user_dir_name.windows="Godot/app_userdata/绿茵传奇 · 俱乐部"
 run/main_scene="res://main.tscn"
 config/icon="res://assets/crest.svg"
 
@@ -15,6 +17,7 @@ window/stretch/aspect="expand"
 window/handheld/orientation=0
 
 [rendering]
+textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.025, 0.061, 0.11, 1)

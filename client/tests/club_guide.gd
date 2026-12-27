@@ -81,7 +81,6 @@ func run():
 	await ui.sign_in(login)
 	await settle()
 	check(not ui.team.is_empty() and not ui.has_node("ClubGuide"),"重登不重复弹出")
-	ui.queue_free()
-	await create_timer(0.25).timeout
+	await preload("res://tests/scene_cleanup.gd").close(self,ui)
 	if not failed:print("PASS: guide live")
 	quit(1 if failed else 0)

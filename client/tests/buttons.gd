@@ -95,6 +95,7 @@ func common():
 	control(p,"进入俱乐部",Rect2(179,261,262,52),true)
 	control(p,"注册俱乐部",Rect2(73,327,220,45),false)
 	find_button(p,"注册俱乐部").pressed.emit()
+	await process_frame
 	control(p,"创建并进入",Rect2(313,430,235,52),true)
 
 func noop():pass
@@ -174,7 +175,7 @@ func lineup():
 func run():
 	app.music_settings_path=""
 	root.add_child(app)
-	common()
+	await common()
 	var card:={"id":1,"version_id":201,"level":1,"locked":false,"player_id":null}
 	var material:=card.duplicate()
 	material.id=2

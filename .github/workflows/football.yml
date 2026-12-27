@@ -1,0 +1,96 @@
+name: Football release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: football-production
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - name: Test and build API
+        working-directory: server
+        run: |
+          FOOTBALL_PUBLIC_ASSETS=1 go test -timeout 20m ./...
+          mkdir -p ../bundle
+          CGO_ENABLED=0 go build -trimpath -o ../bundle/football ./cmd/football
+      - name: Test and build admin
+        working-directory: admin
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+          mv dist ../bundle/admin
+      - name: Build Web client and download site
+        env:
+          DOWNLOAD_MODE: ${{ vars.FOOTBALL_DOWNLOAD_MODE }}
+        run: |
+          node --check download/site.js
+          python3 -m unittest discover -s deploy -p 'test_*.py'
+          bash deploy/build-web.sh
+          mkdir -p bundle/public/download
+          cp download/{site.css,match.svg} bundle/public/download/
+          if [[ "$DOWNLOAD_MODE" == 'open' ]]; then
+            cp download/{index.html,site.js} bundle/public/download/
+          else
+            cp download/preview.html bundle/public/download/index.html
+          fi
+          cp deploy/schema bundle/schema
+          (cd bundle && zip -qr ../football.zip football schema admin public)
+          unzip -tq football.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: football-${{ github.sha }}
+          path: football.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: vars.FOOTBALL_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: football-${{ github.sha }}
+      - name: Verify branch and send one release to the restricted receiver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_HOST: ${{ vars.FOOTBALL_HOST }}
+          DEPLOY_PORT: ${{ vars.FOOTBALL_PORT }}
+          KNOWN_HOSTS: ${{ secrets.FOOTBALL_KNOWN_HOSTS }}
+          DEPLOY_KEY: ${{ secrets.FOOTBALL_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then echo 'Superseded by a newer push'; exit 0; fi
+          [[ $DEPLOY_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && $DEPLOY_PORT =~ ^[0-9]{1,5}$ && -n $DEPLOY_KEY && -n $KNOWN_HOSTS ]]
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          unset DEPLOY_KEY KNOWN_HOSTS GH_TOKEN
+          digest=$(sha256sum football.zip | cut -d ' ' -f1)
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -o ConnectTimeout=20 \
+            -i "$RUNNER_TEMP/deploy_key" -p "$DEPLOY_PORT" "football-deploy@$DEPLOY_HOST" \
+            "deploy $GITHUB_SHA $GITHUB_RUN_NUMBER $digest" < football.zip

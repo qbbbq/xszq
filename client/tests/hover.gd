@@ -130,8 +130,7 @@ func check_suppressed_queries():
 	probe.free()
 
 func finish_hover():
-	ui.queue_free()
-	await create_timer(0.15).timeout
+	await preload("res://tests/scene_cleanup.gd").close(self,ui)
 	quit(1 if failures else 0)
 
 func visit(anchor:Control,id:int):
@@ -243,7 +242,7 @@ func check_entries():
 			expect(not labels(popup()).contains("培养 LV30") and not labels(popup()).contains("成长属性"),"legacy experience without growth panel")
 		else:expect(not shown.contains("培养 LV30"),"no main card growth on other entries")
 	await visit(ui.page.find_child("LabCard1059",true,false),105)
-	var actual_scroll:ScrollContainer=ui.page.find_child("LabCard1059",true,false).get_parent().get_parent()
+	var actual_scroll:ScrollContainer=ui.page.get_child(-1).scroll
 	actual_scroll.scroll_vertical=160
 	await process_frame
 	await process_frame

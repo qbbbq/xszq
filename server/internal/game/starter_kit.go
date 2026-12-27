@@ -3,6 +3,7 @@ package game
 import (
 	"maps"
 	"slices"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -26,6 +27,7 @@ type StarterGear struct {
 }
 
 type StarterKit struct {
+	Vouchers int64         `json:"vouchers,omitempty" optional:"true" gorm:"not null;default:0"`
 	Revision int           `json:"revision"`
 	Items    []StarterItem `json:"items" gorm:"serializer:json;type:text;not null"`
 	Cards    []StarterCard `json:"cards" gorm:"serializer:json;type:text;not null"`
@@ -70,7 +72,7 @@ func (s *Service) StarterKit() (StarterKit, error) {
 }
 
 func (k StarterKit) valid() bool {
-	if k.Revision < 1 || k.Items == nil || k.Cards == nil || k.Gear == nil {
+	if k.Vouchers < 0 || k.Vouchers > 9999999 || k.Revision < 1 || k.Items == nil || k.Cards == nil || k.Gear == nil {
 		return false
 	}
 	items := map[int]bool{}
@@ -129,7 +131,7 @@ func (s *Service) SaveStarterKit(k StarterKit) (StarterKit, error) {
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		old := k.Revision
 		k.Revision++
-		w := tx.Model(&gameStarterKit{}).Where("id = 1 AND revision = ?", old).Updates(gameStarterKit{StarterKit: k})
+		w := tx.Model(&gameStarterKit{}).Where("id = 1 AND revision = ?", old).Select("Revision", "Vouchers", "Items", "Cards", "Gear").Updates(gameStarterKit{StarterKit: k})
 		if w.Error != nil {
 			return w.Error
 		}
@@ -181,6 +183,15 @@ func (s *Service) StarterKitOptions() (StarterKitOptions, error) {
 func (k StarterKit) grant(tx *gorm.DB, owner uint64, wearer *gamePlayer) error {
 	if err := k.checkVersions(tx); err != nil {
 		return err
+	}
+	if k.Vouchers > 0 {
+		balance, err := setLockedWalletBalance(tx, owner, WalletCurrencyVouchers, 0, k.Vouchers)
+		if err != nil {
+			return err
+		}
+		if err := recordWalletChange(tx, &gameWalletEntry{OwnerID: owner, Currency: WalletCurrencyVouchers, Delta: k.Vouchers, BalanceAfter: balance, Source: "starter_kit", Reason: "新手礼包", CreatedAt: time.Now().UnixMilli()}); err != nil {
+			return err
+		}
 	}
 	for _, item := range k.Items {
 		if err := changeItem(tx, owner, item.ID, int64(item.Quantity)); err != nil {

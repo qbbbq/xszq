@@ -7,18 +7,19 @@ const CAPTIONS = {"Username":"账号", "Password":"密码", "Manager":"经理人
 
 var fields:Dictionary={}
 var message:Label
+var picker:OptionButton
 var registering:=false
 var preview:=false
 
 func render(host,register:bool,lineup_a:bool):
 	mount(host,1150,910)
 	registering=register
-	var online:=OS.has_feature("football_online")
+	var online:bool=not app.net.address.begins_with("http://127.0.0.1:")
 	preview=register and lineup_a and not online
 	scenery(CITY,Color("babdc7"))
 	image(board,CREST,352,28,91,102)
 	var title:Label=center(board,"热血球球",445,22,244,106,56,Color("ffdf81"),true)
-	var edition:Label=center(board,"怀旧版",689,48,108,80,30,Color("ffdf81"),true)
+	var edition:Label=center(board,"换旧版",689,48,108,80,30,Color("ffdf81"),true)
 	for label in [title,edition]:
 		label.add_theme_color_override("font_outline_color",Color("1a110b"))
 		label.add_theme_constant_override("outline_size",10 if label==title else 6)
@@ -35,6 +36,20 @@ func render(host,register:bool,lineup_a:bool):
 	var heading:="注册 A 版体验账号" if preview else ("创建你的俱乐部" if register else "经理登录")
 	text(panel,heading,26,4,246,47,23,Color.WHITE,true)
 	box(panel,16,65,588,h-81,Color("303131"),Color("606060"),8)
+	var servers:Dictionary=app.net.server_list()
+	picker=OptionButton.new()
+	picker.name="ServerPicker"
+	picker.add_theme_font_size_override("font_size",20)
+	for label in servers:
+		picker.add_item(label)
+		if servers[label]==app.net.address:picker.select(picker.item_count-1)
+	place(panel,picker,343,5,243,42)
+	picker.mouse_filter=Control.MOUSE_FILTER_STOP
+	picker.item_selected.connect(func(index:int):
+		if app.busy:return
+		app.net.address=servers.values()[index]
+		fields.Password.clear()
+		switch_form.call_deferred(register,false))
 	var row:=91
 	if register:
 		center(panel,"初始阵容：7 名首发，4 名替补" if preview else "初始阵容：7 名首发",24,73,572,37,20,Color("ffe369"))
@@ -56,6 +71,7 @@ func render(host,register:bool,lineup_a:bool):
 	set_busy(app.busy)
 
 func set_busy(value:bool):
+	if picker:picker.disabled=value
 	for edit in fields.values():edit.editable=not value
 
 func add_field(panel:Control,key:String,y:int):
@@ -82,7 +98,8 @@ func primary(panel:Control,caption:String,x:int,y:int,w:int):
 	framed_button(panel,caption,Rect2(x,y,w,52),submit_form,true,true,23,ButtonShape.PILL)
 
 func secondary(panel:Control,caption:String,x:int,y:int,w:int,callback:Callable):
-	app.dialog_button(panel,caption,x,y,w,45,callback)
+	# Switch only after the browser has finished dispatching touch release.
+	framed_button(panel,caption,Rect2(x,y,w,45),callback,false,true,18,ButtonShape.DIALOG,Vector2.ZERO,true)
 
 func switch_form(register:bool,lineup_a:bool):
 	if app.busy:return

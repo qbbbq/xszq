@@ -164,7 +164,7 @@ function Start-Backend {
 function Assert-AdminPage($url) {
     $page = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 5 -MaximumRedirection 0
     $html = [Text.Encoding]::UTF8.GetString($page.RawContentStream.ToArray())
-    if ($html -notlike '*绿茵传奇管理后台*' -or $html -notlike '*/admin/src/main.ts*') { throw "$url 不是本项目的管理页面。" }
+    if ($html -notlike '*<meta name="application-name" content="football-club-admin"*' -or $html -notlike '*/admin/src/main.ts*') { throw "$url 不是本项目的管理页面。" }
 }
 function Start-Frontend {
     $node = (Get-Command node.exe -ErrorAction SilentlyContinue).Source

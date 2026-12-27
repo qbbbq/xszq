@@ -6,6 +6,7 @@ var main:Dictionary
 var sub_card:Dictionary
 var pool:Array
 var choosing_material:=false
+var quality_warning:Label
 var invalid_reason:=""
 const SOURCES=["同版 +1","普通强化卡","至尊强化卡"]
 const RESELECT_MATERIAL = -1
@@ -37,7 +38,7 @@ func card_reason(card:Dictionary) -> String:
 	if card.get("level",0)>=9:return "已达强化上限"
 	return "已失效"
 
-func select_main(card:Dictionary,resume:=false):
+func select_main(card:Dictionary,resume:=false,keep_scroll:=false):
 	main=card
 	invalid_reason=""
 	var id:=int(main.get("id",0))
@@ -51,20 +52,20 @@ func select_main(card:Dictionary,resume:=false):
 	elif app.selected_material>0 and R.find(pool,"id",app.selected_material).is_empty():
 		invalid_reason="副卡"+card_reason(R.find(app.team.cards,"id",app.selected_material))
 		app.selected_material=RESELECT_MATERIAL
-	set_mode(resume and not pool.is_empty())
+	set_mode(resume and not pool.is_empty(),keep_scroll)
 
 func choose_source(index:int):
 	app.lab_source=index
 	set_mode(false)
 
-func set_mode(pick_material:bool):
+func set_mode(pick_material:bool,keep_scroll:=false):
 	if choosing_material!=pick_material:search.clear()
 	choosing_material=pick_material
 	# 同步会重建页面。更换时原编号只用于取消，不是可提交的副卡。
 	app.set_meta("lab_picking",pick_material)
 	sub_card=R.find(pool,"id",app.selected_material) if app.lab_source==0 and not pick_material else {}
 	refresh_work()
-	refresh_grid()
+	refresh_grid(not keep_scroll)
 
 func pick(card:Dictionary):
 	if choosing_material:
@@ -76,20 +77,22 @@ func pick(card:Dictionary):
 	elif not R.available(card):
 		app.toast("请先卸下这张卡" if card.player_id!=null else "这张卡已锁定",false)
 	else:
-		select_main(card)
+		select_main(card,false,true)
 
-func refresh_grid():
+func refresh_grid(reset:=true):
 	var marks:={}
 	if not main.is_empty():marks[int(main.id)]="主卡"
 	if app.lab_source==0 and not sub_card.is_empty():marks[int(sub_card.id)]="副卡"
 	var cards:Array=pool if choosing_material else app.team.cards
 	# 公共卡格以品质为数组下标，不将越界编号交给它渲染。
 	var visible_cards:=cards.filter(func(c):return MAX_COST.has(int(app.version(c).get("quality",0))))
-	draw_cards(matching(visible_cards),marks,pick)
-	for child in grid.get_children():
-		if child is Label and child.text=="已满级":child.text="强化满"
+	if is_instance_valid(quality_warning):
+		grid.remove_child(quality_warning)
+		quality_warning.queue_free()
+		quality_warning=null
+	draw_cards(matching(visible_cards),marks,pick,reset)
 	if cards.size()!=visible_cards.size():
-		center(grid,"未知品质卡片不可用",0,grid.custom_minimum_size.y,834,28,16,SILVER)
+		quality_warning=center(grid,"未知品质卡片不可用",0,grid.custom_minimum_size.y,834,28,16,SILVER)
 		grid.custom_minimum_size.y+=28
 
 func growth_row(v:Dictionary):

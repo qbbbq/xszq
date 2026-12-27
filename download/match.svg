@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+<defs>
+ <radialGradient id="core" cx="38%" cy="25%" r="75%"><stop stop-color="#fff"/><stop offset=".55" stop-color="#e8f4ff"/><stop offset=".8" stop-color="#9ac7f6"/><stop offset=".96" stop-color="#5487dc"/><stop offset="1" stop-color="#c0eaff"/></radialGradient>
+ <linearGradient id="ink" x2=".5" y2="1"><stop stop-color="#28559a"/><stop offset=".6" stop-color="#101e3b"/><stop offset="1" stop-color="#070f26"/></linearGradient>
+ <linearGradient id="trail"><stop stop-color="#2267ff" stop-opacity="0"/><stop offset="1" stop-color="#50ceff"/></linearGradient>
+ <clipPath id="clip"><circle r="158"/></clipPath>
+ <path id="star" d="M0-19 4-4 19 0 4 4 0 19-4 4-19 0-4-4Z"/>
+ <g id="panel"><path d="M0-53Q8-76 3-101" stroke="#4b6a97" stroke-width="3" fill="none"/><path d="M-37-123 Q-18-111 3-98 L45-122 34-154-31-157Z" fill="url(#ink)"/><path d="M45-122Q74-125 91-118" stroke="#456598" stroke-width="2" fill="none"/></g>
+</defs>
+<g transform="rotate(-29 300 300)"><circle cx="310" cy="300" r="238" stroke="#438cff" stroke-width="1" stroke-dasharray="5 7" fill="none"/><circle cx="310" cy="300" r="214" stroke="#2a68d6" stroke-width="15" fill="none" stroke-dasharray="340 47 298 56"/>
+<path fill="url(#trail)" d="M-10 202H371L257 279H19l114-38H-10zm82 101h310l-81 90H-17l137-32H17zM96 421h200l-103 27H30z"/>
+<g fill="#edff60"><path d="M48 281h221l-81 14H20zm51-112h215l-97 13H85zm-98 236h236l-123 9H0z"/><path d="M402 97a215 215 0 0 1 114 265l-13-5a204 204 0 0 0-101-260"/></g></g>
+<g transform="translate(317 281) rotate(18) scale(1.075)"><circle r="163" fill="#091734"/><circle r="158" fill="url(#core)"/><g clip-path="url(#clip)"><use href="#panel"/><use href="#panel" transform="rotate(72)"/><use href="#panel" transform="rotate(144)"/><use href="#panel" transform="rotate(216)"/><use href="#panel" transform="rotate(288)"/><path fill="url(#ink)" d="M0-56Q31-40 54-17L33 46Q0 50-33 46L-54-17Q-25-44 0-56"/><path fill="#fff" opacity=".27" d="M-167 51 A160 160 0 0 1 98-128Q-84-127-167 51"/></g></g>
+<path d="M30 500Q169 528 425 366Q558 279 574 208Q603 286 420 400Q200 541 30 500" fill="#edff60"/>
+<g fill="#eaff70"><use href="#star" x="138" y="128"/><use href="#star" x="485" y="93"/><use href="#star" x="430" y="484"/></g><g fill="#78dbff"><use href="#star" x="76" y="312"/><use href="#star" x="537" y="397"/></g>
+</svg>

@@ -48,11 +48,26 @@ func render(host,interactive:=true):
 	city()
 	navigation()
 	friends()
-	if interactive and app.manager_page>0:load_managers(app.manager_page)
 	fit_board()
-	if not interactive:
-		for button_node in board.find_children("*","Button",true,false):
-			button_node.hide()
+	identity=[app.team.manager,app.team.club]
+	controls=board.find_children("*","Button",true,false)
+	set_interactive(interactive)
+
+var identity:Array=[]
+var controls:Array=[]
+
+func matches(snapshot:Dictionary) -> bool:
+	return identity==[snapshot.manager,snapshot.club]
+
+func set_interactive(active:bool):
+	close_tools()
+	message_epoch+=1
+	for control in controls:control.visible=active
+	manager_strip.visible=active
+	quest_dot.visible=active and app.team.get("quest_ready",false)
+	dot.visible=int(app.team.get("unread_messages",0))>0
+	app.sync_wallet_labels()
+	if active and app.manager_page>0:load_managers(app.manager_page)
 
 func fit_board():
 	super.fit_board()
@@ -136,7 +151,6 @@ func resources():
 	profile.tooltip_text=info
 	hit(coin_slot.get_rect(),"打开钱包",app.open_wallet.bind("coins")).name="HomeWalletCoins"
 	hit(voucher_slot.get_rect(),"打开钱包",app.open_wallet.bind("vouchers")).name="HomeWalletVouchers"
-	app.sync_wallet_labels()
 	hit(stamina_slot.get_rect(),"体能饮料",app.stamina.open).name="HomeDrink"
 	var x:=stamina_slot.get_rect().end.x+10
 	image(board,region_texture(TOP,Rect2(2192,57,86,62)),x,20.5,43,31).name="HomeEnvelope"
@@ -289,8 +303,9 @@ func load_managers(n:int):
 	manager_loading=true
 	close_tools()
 	clear(manager_strip)
-	var result:Dictionary=await app.net.send("contests/managers",{"page":n})
-	if not is_inside_tree():return
+	app.net.message_request("contests/managers",{"page":n},apply_managers.bind(n))
+
+func apply_managers(result:Dictionary,n:int):
 	manager_loading=false
 	if result.has("error"):
 		button(manager_strip,"重新加载经理人",260,44,230,46,load_managers.bind(n))

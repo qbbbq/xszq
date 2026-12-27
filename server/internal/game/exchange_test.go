@@ -360,7 +360,7 @@ func TestExchangeLegacyUpgrade(t *testing.T) {
 	check(t, migrateCustomGrowth(db))
 	s := New(db, false)
 	x := snapshot(t, s, owner)
-	if len(x.Items) != 9 || len(x.Equipment) != 3 || x.Equipment[1].Locked || !x.Cards[2].Locked || x.Wallet.Coins != 12345 {
+	if len(x.Items) != 11 || len(x.Equipment) != 3 || x.Equipment[1].Locked || !x.Cards[2].Locked || x.Wallet.Coins != 12345 {
 		t.Fatal("old inventory changed")
 	}
 	check(t, db.Exec("ALTER TABLE game_gears DROP COLUMN locked").Error)

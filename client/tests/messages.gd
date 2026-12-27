@@ -329,7 +329,6 @@ func run():
 	await finish()
 
 func finish():
-	ui.queue_free()
-	await settle()
+	await preload("res://tests/scene_cleanup.gd").close(self,ui)
 	if not failed:print("PASS: 单条及跨页批量操作、确认防重、限界重试、关窗迟到响应、红点与音乐")
 	quit(1 if failed else 0)

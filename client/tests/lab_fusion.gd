@@ -36,6 +36,8 @@ func run():
 	action=button(fusion,"消耗5张合成")
 	action.pressed.emit()
 	action.pressed.emit()
+	# Card-window input is deferred until the touch release finishes.
+	await process_frame
 	var payload:={"kind":"fuse","card_ids":[1,2,3,4,5],"card_states":[1001,2002,3003,4004,5005]}
 	if net.calls.size()!=1 or net.calls[0][0]!="actions" or net.calls[0][1]!=payload or net.calls[0][2]=="":
 		printerr("合成必须直接提交一次材料快照：",net.calls)
@@ -49,7 +51,6 @@ func run():
 		quit(1)
 		return
 	await process_frame
-	ui.queue_free()
-	await create_timer(0.2).timeout
+	await preload("res://tests/scene_cleanup.gd").close(self,ui)
 	print("lab fusion PASS")
 	quit()

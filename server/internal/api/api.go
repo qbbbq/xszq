@@ -2,8 +2,10 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -160,6 +162,9 @@ func (a *actionRequest) UnmarshalJSON(data []byte) error {
 		}
 	}
 	if required != nil {
+		if a.Kind == "open_all" && (seen["orange_count"] || seen["veteran_count"]) {
+			required = append(required[:len(required):len(required)], "orange_count", "veteran_count")
+		}
 		if len(seen) != len(required) {
 			return game.ErrInvalid
 		}
@@ -354,6 +359,10 @@ func New(s *game.Service, options ...AdminOptions) http.Handler {
 			fail(c, err)
 			return
 		}
+		if c.Query("snapshot") == "1" {
+			c.JSON(200, compactTeam(state, c.Query("catalog")))
+			return
+		}
 		c.JSON(200, state)
 	})
 	v1.GET("/wallet", func(c *gin.Context) {
@@ -420,7 +429,38 @@ func New(s *game.Service, options ...AdminOptions) http.Handler {
 			fail(c, err)
 			return
 		}
+		if c.Query("snapshot") == "1" {
+			if state, e := s.Snapshot(c.GetUint64("owner")); e == nil {
+				c.JSON(200, struct {
+					game.Result
+					Team any `json:"team_snapshot"`
+				}{result, compactTeam(state, c.Query("catalog"))})
+				return
+			}
+		}
 		c.JSON(200, result)
 	})
 	return r
+}
+
+// Client opts into a current snapshot, not a stored copy of an earlier receipt.
+// A catalog change (including a portrait or stat edit) always sends both tables.
+func compactTeam(x game.Snapshot, known string) any {
+	data, err := json.Marshal([]any{x.Versions, x.VersionProfiles})
+	if err != nil {
+		return x
+	}
+	tag := fmt.Sprintf("%x", sha256.Sum256(data))
+	if known == tag {
+		return struct {
+			game.Snapshot
+			Versions *bool  `json:"versions,omitempty"`
+			Profiles *bool  `json:"version_profiles,omitempty"`
+			Reuse    string `json:"reuse_catalog"`
+		}{Snapshot: x, Reuse: tag}
+	}
+	return struct {
+		game.Snapshot
+		Tag string `json:"catalog_tag"`
+	}{x, tag}
 }

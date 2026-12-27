@@ -57,6 +57,9 @@ var lineup_read_only:=false
 
 func _ready():
 	setup()
+	if "--local-trial" in OS.get_cmdline_user_args():
+		game_settings_path=""
+		music_settings_path=""
 	load_game_settings()
 	add_child(net)
 	if net.get_script()==Network:net.add_child(preload("res://portrait_sync.gd").new())
@@ -133,7 +136,11 @@ func login_screen(register:=false, lineup_a:=false):
 		busy=false
 	bag_batch_serial+=1
 	team={}
+	indexed_versions=[]
+	version_indices.clear()
+	indexed_size=-1
 	net.token=""
+	net.catalog={}
 	stamina=Stamina.new(self)
 	friendly_unsettled=false
 	manager_page=0
@@ -157,14 +164,26 @@ func login_screen(register:=false, lineup_a:=false):
 	login_form.render(self,register,lineup_a)
 
 func wait_for_server(value:bool):
+	if value and busy and overlay.get_child_count()>0:return
 	player_hover.dismiss()
 	busy=value
 	if login_form:login_form.set_busy(value)
 	clear(overlay)
 	if value:
-		var cover:=screen_layer(overlay,Color("00000073"))
-		box(cover,530,330,220,60,Color("252626"),Color("bbbbbb"))
-		center(cover,"正在同步…",530,330,220,60)
+		var cover:=screen_layer(overlay,Color.TRANSPARENT)
+		var delay:=cover.create_tween()
+		delay.tween_interval(0.35)
+		delay.tween_callback(func():
+			if not cover.is_inside_tree():return
+			var panel:=box(cover,531,604,218,46,Color("252626ed"),Color("bbbbbb"))
+			var status:Label=center(panel,"正在处理…",0,0,218,46,18)
+			var slow:=panel.create_tween()
+			slow.tween_interval(1.65)
+			slow.tween_callback(func():
+				panel.position.x=455
+				panel.size.x=370
+				status.size.x=370
+				status.text="网络较慢，正在等待服务器响应…"))
 
 func sign_in(input:Dictionary):
 	wait_for_server(true)
@@ -402,7 +421,11 @@ func refresh(result:Dictionary={},retry_snapshot:=true,batch_serial:=-1):
 	clear(layer)
 	wait_for_server(true)
 	if batch_serial>=0:bag_batch_busy=true
-	var reply:=await net.send("team")
+	var session:=net.token
+	var reply:Dictionary=result.get("team_snapshot",{})
+	result.erase("team_snapshot")
+	if reply.is_empty():reply=await net.send("team")
+	if session!=net.token:return
 	if batch_serial>=0:
 		if batch_serial!=bag_batch_serial:return
 		bag_batch_busy=false
@@ -449,7 +472,14 @@ func refresh(result:Dictionary={},retry_snapshot:=true,batch_serial:=-1):
 		selected=int(result.card_id)
 	if result.get("kind")=="enhance" and result.get("material_consumed",false) and lab_source==0:
 		selected_material=Lab.RESELECT_MATERIAL
-	show_tab(next_tab,0,true)
+	var bag:=page.find_child("Bag",true,false) as Bag if tab==2 and next_tab==2 else null
+	if bag and result.get("kind","") in ["lock","unlock","use","open_pack","open_all","use_exp","enhance_gear","redeem_random","redeem_choice"]:
+		clear(notice)
+		sync_wallet_labels()
+		var dot:=page.find_child("HomeUnread",true,false) as Control
+		if dot:dot.visible=int(team.get("unread_messages",0))>0
+		bag.redraw(true)
+	else:show_tab(next_tab,0,true)
 	if signing_in or (friendly_unsettled and tab==0 and result.is_empty()):await recover_friendly()
 	if result.is_empty():return
 	match result.kind:
@@ -724,7 +754,7 @@ func toast(message:String,ok:=true,reset:=true):
 	tw.tween_callback(tag.queue_free)
 
 func dialog_button(parent:Control,title:String,x:int,y:int,w:int,h:int,action:Callable,primary:=false) -> Button:
-	return framed_button(parent,title,Rect2(x,y,w,h),action,primary,true,18,ButtonShape.DIALOG)
+	return framed_button(parent,title,Rect2(x,y,w,h),action,primary,true,18,ButtonShape.DIALOG,Vector2.ZERO,tab in [2,3] and not team.is_empty())
 
 func dialog(title:String,desc:String,yes:String,accept:Callable,no:="取消",cancel:=Callable(),parent:Control=null):
 	player_hover.dismiss()
@@ -787,14 +817,24 @@ func show_tab(index:int,lab_card_id:=0,fresh_team:=false):
 				await refresh({"kind":"resync"},false)
 				return
 			tactics.message="仅查看，请同步或更新服务端"
-	clear(page)
+	var home:=page.get_child(0) as Home if page.get_child_count()>0 else null
+	if tab==1 or fresh_team or not home or not home.visible or not home.matches(team):
+		clear(page)
+		home=null
+	else:
+		# Only the top window changes between club, bag and lab.
+		for window in page.get_children().slice(1):
+			page.remove_child(window)
+			window.queue_free()
 	clear(layer)
 	clear(notice)
 	if tab==1:
 		Lineup.new().render(self)
 		return
-	var home:=Home.new()
-	home.render(self,tab==0)
+	if home:home.set_interactive(tab==0)
+	else:
+		home=Home.new()
+		home.render(self,tab==0)
 	if tab==0 and not fresh_team and team.has("unread_messages") and net.token!="":home.refresh_unread()
 	if tab==2:Bag.new().render(self)
 	if tab==3:
@@ -803,8 +843,21 @@ func show_tab(index:int,lab_card_id:=0,fresh_team:=false):
 			Lab.Mode.DISMANTLE:preload("res://dismantle.gd").new().render(self)
 			_:Lab.new().render(self)
 
+# A team snapshot replaces the catalog as a unit. Resolve JSON float IDs and
+# native integer IDs to the same key, without rewriting cards or profiles.
+var indexed_versions:Array=[]
+var version_indices:Dictionary={}
+var indexed_size:=-1
+
 func version(obj:Dictionary) -> Dictionary:
-	return R.find(team.versions,"id",obj.version_id)
+	var versions:Array=team.versions
+	if not is_same(versions,indexed_versions) or indexed_size!=versions.size():
+		indexed_versions=versions
+		indexed_size=versions.size()
+		version_indices.clear()
+		for i in versions.size():version_indices[int(versions[i].id)]=i
+	var index:int=version_indices.get(int(obj.version_id),-1)
+	return versions[index] if index>=0 else {}
 
 func attach_player_hover(anchor:Control,v:Dictionary,instance:Dictionary={}):
 	player_hover.bind_target(anchor,v,instance)
@@ -812,9 +865,20 @@ func attach_player_hover(anchor:Control,v:Dictionary,instance:Dictionary={}):
 func players_for(card:Dictionary) -> Array:
 	return team.players.filter(func(p):return p.version_id==card.version_id and R.find(team.cards,"player_id",p.id).is_empty())
 
+func refresh_lineup_view(focus_only:=false):
+	if busy or tab!=1 or page.get_child_count()==0:return
+	var lineup:=page.get_child(0) as Lineup
+	if not lineup or not lineup.visiting.is_empty():return
+	player_hover.dismiss()
+	clear(layer)
+	clear(notice)
+	if focus_only:lineup.focus_player(player_id)
+	else:lineup.redraw_lineup()
+
 func pick_player(id):
+	if busy or tab!=1:return
 	player_id=int(id)
-	show_tab(1)
+	refresh_lineup_view(true)
 
 func choose_target(options:Array,source:Dictionary,swap:=false):
 	if options.is_empty():return
@@ -850,4 +914,5 @@ func confirm_target(source:Dictionary,target:Dictionary,swap:bool):
 
 func turn(delta:int):
 	offset+=delta
-	show_tab(tab)
+	if tab==1:refresh_lineup_view()
+	else:show_tab(tab)

@@ -149,8 +149,7 @@ func run():
 		await check_network()
 		await check_sort()
 	if not failed:print("PASS: bag batch quality")
-	ui.queue_free()
-	await create_timer(0.15).timeout
+	await preload("res://tests/scene_cleanup.gd").close(self,ui)
 	quit(1 if failed else 0)
 
 func check_sort():
@@ -251,9 +250,7 @@ func check_confirm_cancel():
 	check(find_button_title(bag,"使用球员卡").disabled and text_exists(bag,"10/10") and text_exists(bag,"退回或扩充"),"满员未阻止新增替补")
 	ui.team.bench_capacity.used=9
 	bag.redraw()
-	await press_title("使用球员卡",bag)
-	check(text_exists(ui.layer,"经验 3210"),"招募未提示恢复培养进度")
-	await press_title("取消",ui.layer)
+	check(not find_button_title(bag,"使用球员卡").disabled,"有空位时应允许直接使用")
 	await open_dismantle()
 	await press_title("分解",ui.page)
 	check(text_exists(ui.layer,"培养记录") and text_exists(ui.layer,"经验 3210"),"单卡分解未提示培养损失")

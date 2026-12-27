@@ -10,15 +10,17 @@ import (
 )
 
 const (
-	NormalItem     = cards.NormalItem
-	SupremeItem    = cards.SupremeItem
-	ExperienceItem = 103
-	MaxLevelItem   = 104
-	StoneItem      = 105
-	FilmItem       = 106
-	NicePackItem   = 107
-	LegendPackItem = 108
-	FragmentItem   = 109
+	NormalItem      = cards.NormalItem
+	SupremeItem     = cards.SupremeItem
+	ExperienceItem  = 103
+	MaxLevelItem    = 104
+	StoneItem       = 105
+	FilmItem        = 106
+	NicePackItem    = 107
+	LegendPackItem  = 108
+	FragmentItem    = 109
+	OrangePackItem  = 110
+	VeteranPackItem = 111
 )
 
 var itemCatalog = [...]struct{ Name, Usage string }{
@@ -31,9 +33,11 @@ var itemCatalog = [...]struct{ Name, Usage string }{
 	{"不错卡包", "随机获得一张不错+1球员卡"},
 	{"传奇卡包", "随机获得一张传奇+1球员卡"},
 	{"至尊碎片", "100个随机或200个自选一张至尊+1球员卡"},
+	{"橙卡球员卡包", "随机获得一张橙卡+1球员卡"},
+	{"元老卡球员卡包", "随机获得一张元老+1球员卡"},
 }
 
-func validItem(item int) bool { return item >= NormalItem && item <= FragmentItem }
+func validItem(item int) bool { return item >= NormalItem && item <= VeteranPackItem }
 
 type gameItem struct {
 	OwnerID  uint64 `gorm:"primaryKey;autoIncrement:false"`

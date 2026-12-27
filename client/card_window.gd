@@ -19,6 +19,7 @@ var grid:Control
 var prefix:String
 
 func open_window(host,frame:Texture2D,key:String,on_search:Callable):
+	defer_window_actions=true
 	prefix=key
 	mount(host,1150,910,Color("00000075"))
 	image(board,frame,0,0,1150,910)
@@ -43,6 +44,7 @@ func open_window(host,frame:Texture2D,key:String,on_search:Callable):
 	grid=Control.new()
 	grid.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	scroll.add_child(grid)
+	scroll.get_v_scroll_bar().value_changed.connect(_scroll_rows)
 
 func window_link(title:String,rect:Rect2,callback:Callable,px:int,inset:=Vector2.ZERO):
 	var b:=framed_button(board,title,rect,callback,false,true,px,ButtonShape.PILL,inset)
@@ -103,35 +105,96 @@ func matching(cards:Array) -> Array:
 		if caption.findn(query)>=0 or v.get("source_id","").findn(query)>=0 or query=="#%d"%card.id:result.append(card)
 	return result
 
+# Cache only the current grid. A changed card or catalog invalidates its bound hover and tap data.
+var cells:Dictionary={}
+var cell_versions:Array=[]
+var cell_profiles:Dictionary={}
+
+# The scrollbar represents the full list. Only intersecting rows need nodes.
+const ROW_HEIGHT:=112
+var window_cards:Array=[]
+var window_marks:Dictionary={}
+var window_pick:Callable
+var first_row:=-1
+var last_row:=-1
+
 func draw_cards(cards:Array,marks:Dictionary,on_pick:Callable,reset_scroll:=true):
 	app.player_hover.dismiss()
-	clear(grid)
+	window_cards=[]
 	if reset_scroll:scroll.scroll_vertical=0
+	grid.custom_minimum_size=Vector2(834,maxi(336,ceili(float(cards.size())/COLUMNS)*ROW_HEIGHT))
+	if prefix in ["Lab","Fusion"] and cards.size()>PAGE_SIZE:
+		window_cards=cards
+		window_marks=marks
+		window_pick=on_pick
+		first_row=-1
+		_scroll_rows(scroll.scroll_vertical)
+	else:
+		_render_cells(cards,marks,on_pick,0)
+
+func _scroll_rows(value:float):
+	if window_cards.is_empty() or not is_inside_tree():return
+	var top:=clampi(int(value),0,maxi(0,int(grid.custom_minimum_size.y-scroll.size.y)))
+	var start:=top/ROW_HEIGHT
+	var end:=ceili((top+scroll.size.y)/ROW_HEIGHT)
+	if first_row==start and last_row==end:return
+	first_row=start
+	last_row=end
+	app.player_hover.dismiss()
+	_render_cells(window_cards.slice(start*COLUMNS,end*COLUMNS),window_marks,window_pick,start)
+
+func _render_cells(cards:Array,marks:Dictionary,on_pick:Callable,row_offset:int):
+	var previous:=cells
+	cells={}
+	if cards.is_empty() or previous.is_empty() or not is_same(cell_versions,app.team.versions) or not is_same(cell_profiles,app.team.get("version_profiles",{})):
+		clear(grid)
+		previous={}
+	cell_versions=app.team.versions
+	cell_profiles=app.team.get("version_profiles",{})
 	for i in cards.size():
 		var card:Dictionary=cards[i]
+		var x:=6+(i%COLUMNS)*138
+		var y:=(row_offset+i/COLUMNS)*ROW_HEIGHT
+		var id:=int(card.id)
+		var old:Dictionary=previous.get(id,{})
+		if not old.is_empty() and old.data==card:
+			old.root.position=Vector2(x,y)
+			old.highlight.visible=marks.has(id)
+			if old.selectable:old.label.text=marks.get(id,old.position) if marks.get(id,"")!="" else old.position
+			if old.root.get_index()!=i:grid.move_child(old.root,i)
+			cells[id]=old
+			previous.erase(id)
+			continue
+		var parent:=Control.new()
+		place(grid,parent,x,y,138,ROW_HEIGHT)
+		grid.move_child(parent,i)
+		var highlight:=box(parent,27,1,84,81,Color("765322"),YELLOW,9)
+		highlight.visible=marks.has(id)
+		cells[id]={"root":parent,"highlight":highlight,"data":card.duplicate(true)}
 		var v:Dictionary=app.version(card)
 		var caption:String=v.name+" "+R.title(v)
-		var x:=6+(i%COLUMNS)*138
-		var y:=(i/COLUMNS)*112
-		var id:=int(card.id)
-		if marks.has(id):box(grid,x+27,y+1,84,81,Color("765322"),YELLOW,9)
-		tile(grid,v,int(card.level),x+31,y+4)
+		tile(parent,v,int(card.level),31,4)
 		var mark:String=R.POSITION[v.position]
 		if card.get("frozen",false):
 			mark="已上架"
 		elif card.locked:
-			image(grid,region_texture(PARTS,PADLOCK),x+75,y+43,20,22)
+			image(parent,region_texture(PARTS,PADLOCK),75,43,20,22)
 			mark="已锁定"
 		elif card.player_id!=null:mark="佩戴中"
-		elif card.level>=9:mark="已满级"
+		elif card.level>=9:mark="强化满" if prefix=="Lab" else "已满级"
 		elif marks.get(id,"")!="":mark=marks[id]
-		center(grid,caption,x,y+76,138,19,12 if v.name.length()>=8 else 16)
-		var state:Label=center(grid,"+%d"%card.level,x+10,y+94,35,18,15,YELLOW)
+		center(parent,caption,0,76,138,19,12 if v.name.length()>=8 else 16)
+		var state:Label=center(parent,"+%d"%card.level,10,94,35,18,15,YELLOW)
 		state.name=prefix+"State%d"%id
-		center(grid,mark,x+45,y+94,83,18,15,YELLOW)
-		var b:=hit(Rect2(x,y,138,112),"选择卡片 #%d"%id,on_pick.bind(card),grid)
+		var tag:Label=center(parent,mark,45,94,83,18,15,YELLOW)
+		cells[id].selectable=R.available(card) and card.level<9
+		cells[id].position=R.POSITION[v.position]
+		cells[id].label=tag
+		var b:=hit(Rect2(0,0,138,ROW_HEIGHT),"选择卡片 #%d"%id,on_pick.bind(card),parent)
 		b.name=prefix+"Card%d"%id
 		app.attach_player_hover(b,v,card)
-	grid.custom_minimum_size=Vector2(834,maxi(336,ceili(float(cards.size())/COLUMNS)*112))
+	for old in previous.values():
+		grid.remove_child(old.root)
+		old.root.queue_free()
 	if cards.is_empty():
 		center(grid,"背包里还没有球员卡" if app.team.cards.is_empty() else "没有匹配的球员卡",0,125,834,60,20,SILVER)

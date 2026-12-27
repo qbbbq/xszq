@@ -8,6 +8,7 @@ export const walletDirectionLabels: Record<WalletDirection, string> = { grant: '
 export const walletLedgerTypeLabels: Record<WalletLedgerType, string> = { all: '全部', income: '收入', expense: '支出' }
 export const walletSourceLabels: Record<string, string> = {
   opening: '期初',
+  starter_kit: '新手礼包',
   dismantle: '分解',
   card_max: '球员卡一键升级',
   friendly_extra: '友谊赛额外抽取',

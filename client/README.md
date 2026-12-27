@@ -1,8 +1,10 @@
 # 绿茵传奇 · Windows 本机体验
 
-双击项目根目录的 **`启动游戏.cmd`**。启动器从当前源码执行 `go build -mod=readonly`，以临时程序运行本机演示服务，不依赖或替换 `server/football.exe`。它会核对服务进程、阵容、钱包、管理接口、Vite 代理和页面，再打开[管理后台](http://127.0.0.1:5173/admin/)和 Godot。请保留启动器窗口，关闭游戏即可停止本次启动的服务，浏览器标签页可自行关闭。
+只想看新版、不碰原存档，双击项目根目录的 **`临时试玩.cmd`**，注册测试账号，退出即清档。安卓 USB 试玩见[启动步骤](../README.md#现在怎么启动windows)。
 
-需要 Go 1.26（优先使用 `%TEMP%\opencode\football-go-toolchain\go\bin\go.exe`，其次 PATH）、Node.js 22.12+ 或 24、在 `admin` 运行过 `npm ci`，以及下述 Godot。管理员配置见[后台说明](../admin/README.md)。服务端默认监听 `127.0.0.1:18080`，客户端和代理跟随 `CLUB_PORT`；Vite 独占 `127.0.0.1:5173`。请先关闭其他游戏或服务实例，启动器不会接管或结束它们。
+需要使用已有的本机进度，先停服备份，再双击项目根目录的 **`启动游戏.cmd`**。启动器从当前源码执行 `go build -mod=readonly`，以临时程序运行本机演示服务，不依赖或替换 `server/football.exe`。它会核对服务进程、阵容、钱包、管理接口、Vite 代理和页面，再打开[管理后台](http://127.0.0.1:5173/admin/)和 Godot。请保留启动器窗口，关闭游戏即可停止本次启动的服务，浏览器标签页可自行关闭。
+
+需要 Go 1.26（优先使用 `tools\go\bin\go.exe`，其次 PATH，最后 `%TEMP%\opencode\football-go-toolchain\go\bin\go.exe`）、Node.js 22.12+ 或 24、在 `admin` 运行过 `npm ci`，以及下述 Godot。管理员配置见[后台说明](../admin/README.md)。服务端默认监听 `127.0.0.1:18080`，客户端和代理跟随 `CLUB_PORT`；Vite 独占 `127.0.0.1:5173`。请先关闭其他游戏或服务实例，启动器不会接管或结束它们。
 
 账号、阵容和卡片保存在 `server/football-demo.db`，不使用远程 MySQL，注册时请使用测试密码。缺失存档时不会新建空库。升级前请先停服备份并在副本验证，旧存档见[恢复说明](../docs/catalog-recovery.md)。
 

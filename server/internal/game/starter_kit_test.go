@@ -5,18 +5,47 @@ import (
 	"testing"
 )
 
+func TestStarterPacksUpgrade(t *testing.T) {
+	db := database(t)
+	check(t, db.Where("item IN ?", []int{OrangePackItem, VeteranPackItem}).Delete(&ItemPermission{}).Error)
+	check(t, db.Model(&ItemPermission{}).Where("item = ?", FilmItem).Update("tradable", false).Error)
+	check(t, db.Exec("ALTER TABLE game_starter_kits DROP COLUMN vouchers").Error)
+	for range 2 {
+		check(t, Migrate(db))
+	}
+	s := New(db, false)
+	items, err := s.AdminItemPermissions()
+	check(t, err)
+	if len(items) != 11 || items[FilmItem-NormalItem].Tradable || items[9].Item != OrangePackItem || items[10].Item != VeteranPackItem {
+		t.Fatal(items)
+	}
+	kit, err := s.StarterKit()
+	check(t, err)
+	if kit.Vouchers != 0 {
+		t.Fatal("default vouchers changed")
+	}
+	kit.Vouchers = 500
+	_, err = s.SaveStarterKit(kit)
+	check(t, err)
+	id := register(t, s, "voucher-ledger")
+	var entries []gameWalletEntry
+	check(t, db.Where("owner_id = ? AND source = ?", id, "starter_kit").Find(&entries).Error)
+	if len(entries) != 1 || entries[0].Delta != 500 || entries[0].BalanceAfter != 500 {
+		t.Fatal(entries)
+	}
+}
 func TestStarterKitRegistration(t *testing.T) {
 	db := database(t)
 	s := New(db, true)
 	live := New(db, false)
-	empty := StarterKit{1, []StarterItem{}, []StarterCard{}, []StarterGear{}}
+	empty := StarterKit{0, 1, []StarterItem{}, []StarterCard{}, []StarterGear{}}
 	got, err := live.StarterKit()
 	check(t, err)
 	if !reflect.DeepEqual(got, empty) {
 		t.Fatal(got)
 	}
 	old := register(t, s, "old")
-	k, err := s.SaveStarterKit(StarterKit{1, []StarterItem{{NormalItem, 9999}, {FilmItem, 17}},
+	k, err := s.SaveStarterKit(StarterKit{0, 1, []StarterItem{{NormalItem, 9999}, {FilmItem, 17}},
 		[]StarterCard{{201, 8, 2}, {201, 9, 1}}, []StarterGear{{"boots", 0, 1}, {"gloves", 9, 2}}})
 	check(t, err)
 	check(t, Migrate(db))
@@ -75,7 +104,7 @@ func TestStarterKitLegacyFirstLogin(t *testing.T) {
 	check(t, db.Exec("ALTER TABLE game_accounts DROP COLUMN starter_revision").Error)
 	check(t, db.Migrator().DropTable(&gameStarterKit{}))
 	check(t, Migrate(db))
-	_, err := s.SaveStarterKit(StarterKit{1, []StarterItem{}, []StarterCard{}, []StarterGear{}})
+	_, err := s.SaveStarterKit(StarterKit{0, 1, []StarterItem{}, []StarterCard{}, []StarterGear{}})
 	check(t, err)
 	_, err = s.Login("whysss", "test-password")
 	check(t, err)
@@ -85,7 +114,7 @@ func TestStarterKitLegacyFirstLogin(t *testing.T) {
 func TestStarterKitCASAndDelete(t *testing.T) {
 	db := database(t)
 	s := New(db, true)
-	k := StarterKit{1, []StarterItem{}, []StarterCard{{1000001, 1, 1}}, []StarterGear{}}
+	k := StarterKit{0, 1, []StarterItem{}, []StarterCard{{1000001, 1, 1}}, []StarterGear{}}
 	results := make(chan error, 2)
 	for range 2 {
 		go func() {
@@ -98,7 +127,7 @@ func TestStarterKitCASAndDelete(t *testing.T) {
 		t.Fatal(a, b)
 	}
 	wantError(t, s.DeleteCatalogPlayer(1000001), ErrProtected)
-	_, err := s.SaveStarterKit(StarterKit{2, []StarterItem{}, []StarterCard{}, []StarterGear{}})
+	_, err := s.SaveStarterKit(StarterKit{0, 2, []StarterItem{}, []StarterCard{}, []StarterGear{}})
 	check(t, err)
 	check(t, s.DeleteCatalogPlayer(1000001))
 	k.Revision = 3
@@ -117,7 +146,7 @@ func TestStarterKitCASAndDelete(t *testing.T) {
 func TestStarterKitBatchRollback(t *testing.T) {
 	db := database(t)
 	s := New(db, false)
-	_, err := s.SaveStarterKit(StarterKit{1, []StarterItem{{FilmItem, 7}, {StoneItem, 2}}, []StarterCard{{101, 1, 999}}, []StarterGear{{"medal", 0, 1}}})
+	_, err := s.SaveStarterKit(StarterKit{0, 1, []StarterItem{{FilmItem, 7}, {StoneItem, 2}}, []StarterCard{{101, 1, 999}}, []StarterGear{{"medal", 0, 1}}})
 	check(t, err)
 	check(t, db.Exec(`CREATE TRIGGER no_gear BEFORE INSERT ON game_gears BEGIN SELECT RAISE(ABORT,'failure'); END`).Error)
 	wantError(t, s.Register("retry", "pwd", "m", "c"), errInternal)

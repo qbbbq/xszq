@@ -135,6 +135,6 @@ static func title(v: Dictionary) -> String:
 # Godot 的 JSON.parse_string 将数字解析为浮点数，Go 的实例 ID 必须是整数。
 static func action_payload(action: Dictionary) -> Dictionary:
 	var payload := action.duplicate()
-	for field in ["card_id","player_id","material_id","starter_id","gear_id","item","expected_level","version_id","nice_count","legend_count","revision","capacity"]:
+	for field in ["card_id","player_id","material_id","starter_id","gear_id","item","expected_level","version_id","nice_count","legend_count","orange_count","veteran_count","revision","capacity"]:
 		if payload.has(field):payload[field]=int(payload[field])
 	return payload

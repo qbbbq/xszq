@@ -6,7 +6,7 @@ export const statuses = { active: '出售中', expired: '已过期', sold: '已�
 export const directions = { buy: '买入', sell: '卖出', system: '系统购买' }
 export const qualityName = (id: number) => qualities.find(q => q.value === id)?.label
 export type ItemPermission = { item: number; name: string; usage: string; tradable: boolean }
-export const currentItem = (id: number) => integer(id, 101, 109)
+export const currentItem = (id: number) => integer(id, 101, 111)
 export const maxPrice = 9_999_999_999
 export const maxStock = 1_000_000_000
 export const integer = (n: number, min = 1, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= min && n <= max

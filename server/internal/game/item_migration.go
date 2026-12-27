@@ -32,7 +32,7 @@ func itemSchemaCurrent(db *gorm.DB) (bool, error) {
 		db.Model(&ShopProduct{}).Where("kind = 'item' AND enabled = ?", true),
 	} {
 		var n int64
-		if err := q.Where("item NOT BETWEEN ? AND ?", NormalItem, FragmentItem).Count(&n).Error; err != nil {
+		if err := q.Where("item NOT BETWEEN ? AND ?", NormalItem, VeteranPackItem).Count(&n).Error; err != nil {
 			return false, err
 		}
 		if n != 0 {
@@ -55,6 +55,30 @@ func CheckItemSchema(db *gorm.DB) error {
 }
 
 func guardItemSchema(db *gorm.DB) (bool, error) {
+	// Only expand a complete legacy permission table. Never reset existing flags.
+	if db.Migrator().HasTable(&gameItemVersion{}) && db.Migrator().HasTable(&ItemPermission{}) {
+		var rows []ItemPermission
+		if err := db.Order("item").Find(&rows).Error; err != nil {
+			return false, err
+		}
+		if len(rows) == FragmentItem-NormalItem+1 {
+			for i, p := range rows {
+				if p.Item != NormalItem+i {
+					return false, ErrItemUpgradeRequired
+				}
+			}
+			err := db.Transaction(func(tx *gorm.DB) error {
+				if err := tx.Create(&[]ItemPermission{{OrangePackItem, true}, {VeteranPackItem, true}}).Error; err != nil {
+					return err
+				}
+				_, err := itemSchemaCurrent(tx)
+				return err
+			})
+			if err != nil {
+				return false, err
+			}
+		}
+	}
 	current, err := itemSchemaCurrent(db)
 	if err != nil || current {
 		return current, err

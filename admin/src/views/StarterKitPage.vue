@@ -4,6 +4,7 @@ import { request } from '../api'
 
 interface Kit {
   revision: number
+  vouchers?: number
   items: { id: number; quantity: number }[]
   cards: { version_id: number; level: number; quantity: number }[]
   gear: { kind: string; level: number; quantity: number }[]
@@ -57,6 +58,7 @@ function total(data: Kit) {
 }
 function validate(data: Kit) {
   if (!Number.isSafeInteger(data?.revision) || data.revision < 0) return '配置版本异常'
+  if (data.vouchers !== undefined && (!Number.isSafeInteger(data.vouchers) || data.vouchers < 0 || data.vouchers > 9999999)) return '点券应为 0 至 9999999 的整数'
   if (![data.items, data.cards, data.gear].every(Array.isArray)) return '配置格式异常'
   if (data.items.some(row => !Number.isSafeInteger(row?.id)) || data.cards.some(row => !Number.isSafeInteger(row?.version_id)) ||
       data.gear.some(row => typeof row?.kind !== 'string' || !row.kind.trim())) return '物品标识异常'
@@ -89,7 +91,7 @@ async function sync(save = false) {
   const draft = kit.value
   if (save) {
     if (!draft || stale.value || !dirty.value || invalid.value) return
-    if (!draft.items.length && !draft.cards.length && !draft.gear.length && !window.confirm('确认清空新手物品？保存后新注册账号将不再获得这些物品。')) return
+    if (!draft.vouchers && !draft.items.length && !draft.cards.length && !draft.gear.length && !window.confirm('确认清空新手物品？保存后新注册账号将不再获得这些物品。')) return
   } else if (!confirmLeave()) return
   busy.value = true
   saved.value = false
@@ -129,6 +131,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
     <el-alert v-if="stale" type="warning" title="版本冲突，当前修改已保留。请先记录修改，再重新加载最新配置。" :closable="false" />
     <el-alert v-if="error || invalid" type="error" :title="invalid || error" :closable="false" />
     <template v-if="kit">
+      <section class="panel line" aria-label="点券">
+        <label>新手点券 <el-input v-model.number="kit.vouchers" type="number" placeholder="0" name="vouchers" min="0" max="9999999" :disabled="locked" /></label>
+        <small>注册时一次性发到钱包，填 0 不发放。</small>
+      </section>
       <section v-for="(name, group) in groups" :key="group" class="panel" :aria-label="name">
         <div class="line">
           <h2>{{ name }} <small>{{ kit[group].length }} 项</small></h2>

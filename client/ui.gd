@@ -11,15 +11,26 @@ const MUTED = Color("a5bbd3")
 const INK = Color("091729")
 const LINE = Color("36506c")
 var page: Control
-var bold_font: SystemFont
+var bold_font: Font
+const WEB_FONT_PATH:="res://assets/club_font/club_sc.ttf"
 
 func setup():
-	var base := SystemFont.new()
-	base.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Droid Sans Fallback", "Arial"])
-	bold_font = base.duplicate()
-	bold_font.font_weight = 700
-	theme = Theme.new()
-	theme.default_font = base
+	theme=Theme.new()
+	if OS.has_feature("web"):
+		# Browsers cannot expose the device's installed Chinese system fonts to Godot.
+		var regular:Font=load(WEB_FONT_PATH)
+		var strong:=FontVariation.new()
+		strong.base_font=regular
+		strong.variation_embolden=0.5
+		bold_font=strong
+		theme.default_font=regular
+	else:
+		var base := SystemFont.new()
+		base.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Droid Sans Fallback", "Arial"])
+		var strong:=base.duplicate() as SystemFont
+		strong.font_weight=700
+		bold_font=strong
+		theme.default_font=base
 	theme.default_font_size = 20
 	page = Control.new()
 	place(self,page,0,0,1280,720)
@@ -77,7 +88,7 @@ func image(parent,tex,x,y,w,h):
 
 func text(parent,value:String,x,y,w,h,px:=20,color:=LIGHT,bold:=false,align:=HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var label := Label.new()
-	label.text = value
+	label.begin_bulk_theme_override()
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.horizontal_alignment = align
@@ -85,7 +96,9 @@ func text(parent,value:String,x,y,w,h,px:=20,color:=LIGHT,bold:=false,align:=HOR
 	label.add_theme_font_size_override("font_size",px)
 	label.add_theme_color_override("font_color",color)
 	if bold: label.add_theme_font_override("font",bold_font)
+	label.end_bulk_theme_override()
 	place(parent,label,x,y,w,h)
+	label.text=value
 	if value.length()>12: label.tooltip_text=value
 	return label
 
@@ -110,9 +123,23 @@ func attribute_grid(parent:Control,rect:Rect2,stats:Array,values:Dictionary,base
 func button(parent,title,x,y,w,h,callback:Callable,primary:=false,enabled:=true,px:=20) -> Button:
 	return framed_button(parent,title,Rect2(x,y,w,h),callback,primary,enabled,px,ButtonShape.STANDARD)
 
-func framed_button(parent,title,rect:Rect2,callback:Callable,primary:bool,enabled:bool,px:int,shape:ButtonShape,inset:=Vector2.ZERO) -> Button:
+# Button callbacks which rebuild a window must not detach the target while Godot
+# is still routing a touch release. Drop stale taps if another tap closed it.
+var defer_window_actions:=false
+
+func bind_press(button_node:Button,action:Callable,defer_action:=false):
+	if not action.is_valid():return
+	if defer_window_actions or defer_action:
+		button_node.pressed.connect(dispatch_press.bind(button_node,action),CONNECT_DEFERRED)
+	else:button_node.pressed.connect(action)
+
+func dispatch_press(button_node:Button,action:Callable):
+	if is_instance_valid(button_node) and button_node.is_visible_in_tree() and not button_node.disabled and action.is_valid():
+		action.call()
+
+func framed_button(parent,title,rect:Rect2,callback:Callable,primary:bool,enabled:bool,px:int,shape:ButtonShape,inset:=Vector2.ZERO,defer_action:=false) -> Button:
 	var b:=Button.new()
-	b.text=title
+	b.begin_bulk_theme_override()
 	b.clip_text=true
 	b.disabled=not enabled
 	b.focus_mode=Control.FOCUS_NONE
@@ -120,9 +147,11 @@ func framed_button(parent,title,rect:Rect2,callback:Callable,primary:bool,enable
 	b.add_theme_font_override("font",bold_font)
 	b.add_theme_font_size_override("font_size",px)
 	_style_button(b,primary,shape,inset)
+	b.end_bulk_theme_override()
 	place(parent,b,rect.position.x,rect.position.y,rect.size.x,rect.size.y)
+	b.text=title
 	b.mouse_filter=Control.MOUSE_FILTER_STOP
-	if callback.is_valid():b.pressed.connect(callback)
+	bind_press(b,callback,defer_action)
 	return b
 
 func style_filter(b:Button,selected:bool):

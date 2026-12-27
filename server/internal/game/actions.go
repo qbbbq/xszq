@@ -30,6 +30,8 @@ type Action struct {
 	Revision      uint64       `json:"revision,omitempty"`
 	Capacity      int          `json:"capacity,omitempty"`
 	VersionID     uint64       `json:"version_id,omitempty"`
+	OrangeCount   int64        `json:"orange_count,omitempty"`
+	VeteranCount  int64        `json:"veteran_count,omitempty"`
 	NiceCount     int64        `json:"nice_count,omitempty"`
 	LegendCount   int64        `json:"legend_count,omitempty"`
 	Item          int          `json:"item,omitempty"`
@@ -151,7 +153,7 @@ func (s *Service) execute(tx *gorm.DB, account gameAccount, a Action, r *Result)
 	case "use_exp", "enhance_gear", "open_pack", "open_all", "redeem_random", "redeem_choice":
 		return s.useItem(tx, owner, a, r)
 	}
-	if a.VersionID != 0 || a.NiceCount != 0 || a.LegendCount != 0 {
+	if a.VersionID != 0 || a.NiceCount != 0 || a.LegendCount != 0 || a.OrangeCount != 0 || a.VeteranCount != 0 {
 		return ErrInvalid
 	}
 	if a.Kind == "lock" || a.Kind == "unlock" {

@@ -45,9 +45,8 @@ func _initialize():
 	_run.call_deferred()
 
 func finish_flow():
-	ui.queue_free()
-	# 等混音线程完成停止请求，再结束测试进程。
-	await create_timer(0.15).timeout
+	await preload("res://tests/scene_cleanup.gd").close(self,ui)
+	soundtrack=null
 	quit(1 if failed else 0)
 
 func test_port(value:String) -> int:
@@ -267,7 +266,6 @@ func _run():
 		await touch("可用")
 		if not check(bag_count()==13 and ui.selected!=worn.id,"可用筛选仍含已佩戴卡或数量异常"):return
 		await touch("使用球员卡")
-		await touch("确认使用")
 		await touch("球队阵容")
 		await touch("希勒")
 		if not check(ui.player_id==forward.id and stat(0)==151,"首屏没有选中换下的希勒"):return
@@ -371,11 +369,7 @@ func _run():
 	var original_slots:Array=ui.team.lineup.slots.duplicate()
 	await touch("选择卡片 #%d"%use_id)
 	await touch("使用球员卡")
-	if not check(confirm_contains(use_id),"使用确认没有显示当前卡片编号"):return
-	await touch("取消")
-	if not check(ui.team.cards.size()==13 and ui.selected==use_id and ui.team.players.size()==7 and ui.team.lineup.bench.is_empty(),"取消操作改变卡片或替补"):return
-	await touch("使用球员卡")
-	await touch("确认使用")
+	if not check(not actionable("确认使用"),"用卡不应弹出确认"):return
 	if not check(rules.find(ui.team.cards,"id",use_id).is_empty(),"消耗了错误实例"):return
 	if not check(ui.team.players.size()==8 and ui.team.cards.size()==12 and ui.team.lineup.slots==original_slots and rules.find(ui.team.cards,"id",same_version_id).get("version_id")==ui.team.players.back().version_id,"只应消耗选定的同版卡且不自动上场"):return
 	await click("球队阵容")

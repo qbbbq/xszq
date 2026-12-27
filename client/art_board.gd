@@ -33,7 +33,7 @@ func scenery(texture:Texture2D,tint:Color) -> TextureRect:
 # 按钮保留可访问的文字；可见文字由素材或标签提供，不重复绘制。
 func hit(rect:Rect2,title:String,action:Callable,parent:Control=null) -> Button:
 	var b:=Button.new()
-	b.text=title
+	b.begin_bulk_theme_override()
 	b.tooltip_text=title
 	b.clip_text=true
 	b.focus_mode=Control.FOCUS_NONE
@@ -42,8 +42,10 @@ func hit(rect:Rect2,title:String,action:Callable,parent:Control=null) -> Button:
 		var key:String="font_color" if state=="normal" else "font_"+state+"_color"
 		b.add_theme_color_override(key,Color.TRANSPARENT)
 		b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	b.end_bulk_theme_override()
 	place(parent if parent else board,b,rect.position.x,rect.position.y,rect.size.x,rect.size.y)
+	b.text=title
 	b.mouse_filter=Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	b.pressed.connect(action)
+	bind_press(b,action)
 	return b

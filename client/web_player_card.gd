@@ -29,7 +29,8 @@ class PixelLabel extends Label:
 # 同屏球员卡共用只读字体，避免每个实例各自加载整套中文字库。
 static var pixel_font:SystemFont
 
-func _font() -> SystemFont:
+func _font() -> Font:
+	if OS.has_feature("web"):return get_theme_default_font()
 	if pixel_font==null:
 		pixel_font=SystemFont.new()
 		pixel_font.font_names=PackedStringArray(["SimSun","NSimSun"])
@@ -47,7 +48,7 @@ static func known(data:Dictionary,key:String) -> String:
 
 func pixel_text(parent:Control,value:String,x:float,y:float,w:float,px:=12,color:=Color.WHITE,pitch:=12.0,outline:=true) -> PixelLabel:
 	var label:=PixelLabel.new()
-	label.text=value
+	label.begin_bulk_theme_override()
 	label.clip_text=true
 	label.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
 	label.ink=color
@@ -57,6 +58,8 @@ func pixel_text(parent:Control,value:String,x:float,y:float,w:float,px:=12,color
 	label.add_theme_font_size_override("font_size",px)
 	label.add_theme_color_override("font_color",Color.TRANSPARENT)
 	label.add_theme_constant_override("line_spacing",15-int(ceil(_font().get_height(px))))
+	label.end_bulk_theme_override()
+	label.text=value
 	place(parent,label,x,y,w,15*value.split("\n").size())
 	return label
 
@@ -78,6 +81,12 @@ static func wrap_text(value:String,width:float,first_width:float=-1) -> String:
 	rows.append(row)
 	return "\n".join(rows)
 
+# Only local card frames, digits, flags and the arrow: a fixed set, not player data.
+static var card_art:Dictionary={}
+static func art(file:String) -> Texture2D:
+	if not card_art.has(file):card_art[file]=load(ASSETS+file)
+	return card_art[file]
+
 func render(version:Dictionary,profile:Dictionary,mini:=false,hover:=false):
 	clear(self)
 	name="WebPlayerMini" if mini else "WebPlayerCard"
@@ -88,7 +97,7 @@ func render(version:Dictionary,profile:Dictionary,mini:=false,hover:=false):
 	var current:bool=not version.has("source") and (id is int or id is float) and is_finite(id) and id==int(id)
 	if not current:profile={}
 	var quality:String=QUALITIES[clampi(int(version.get("quality",1)),1,8)]
-	var bg:TextureRect=image(self,load(ASSETS+("mini_" if mini else "card_")+quality+".png"),0,0,size.x,size.y)
+	var bg:TextureRect=image(self,art(("mini_" if mini else "card_")+quality+".png"),0,0,size.x,size.y)
 	bg.name="WebCardBackground"
 	var rows:=PackedStringArray()
 	if not mini:
@@ -123,7 +132,7 @@ func render(version:Dictionary,profile:Dictionary,mini:=false,hover:=false):
 	if valid_score:
 		var pen:=0
 		for digit in score:
-			var texture:Texture2D=load(ASSETS+("s" if mini else "d")+digit+".png")
+			var texture:Texture2D=art(("s" if mini else "d")+digit+".png")
 			var glyph:TextureRect=image(rating,texture,pen,0,texture.get_width(),texture.get_height())
 			glyph.set_meta("digit",digit)
 			pen+=texture.get_width()+(1 if mini else -3)
@@ -131,7 +140,7 @@ func render(version:Dictionary,profile:Dictionary,mini:=false,hover:=false):
 	var title:=known(version,"name")
 	if mini:
 		pixel_text(self,R.POSITION.get(version.get("position"),"暂无"),4,13,24)
-		var arrow:TextureRect=image(self,load(ASSETS+"arrow_red_up.png"),51,34,13,15)
+		var arrow:TextureRect=image(self,art("arrow_red_up.png"),51,34,13,15)
 		arrow.size=arrow.texture.get_size()
 		arrow.name="WebStatusArrow"
 		var short_name:=title.left(6)
@@ -146,7 +155,7 @@ func render(version:Dictionary,profile:Dictionary,mini:=false,hover:=false):
 	name_label.name="WebPlayerName"
 	name_label.clip_contents=true
 	var flag:String=FLAGS.get(profile.get("country",""),"")
-	if not flag.is_empty():image(self,load(ASSETS+"flag_"+flag+".png"),75,64,16,11).name="WebCountryFlag"
+	if not flag.is_empty():image(self,art("flag_"+flag+".png"),75,64,16,11).name="WebCountryFlag"
 	pixel_text(self,known(profile,"birthday"),94,63,90,12,Color("666666"),12,false).name="WebBirthday"
 	pixel_text(self,"位置:",17,91,31)
 	pixel_text(self,R.POSITION.get(version.get("position"),"暂无"),48,91,33)

@@ -45,6 +45,8 @@ function Test-PlayerAtlasStale {
 }
 function Invoke-Game($action) {
     $check = $action -in '--check','--check-stage'
+    $trial = $action -eq '--trial'
+    $isolated = $check -or $trial
     $stage = $action -eq '--check-stage'
     $svc = $web = $app = $import = $scratch = $lock = $null
     $held = $false
@@ -55,7 +57,7 @@ function Invoke-Game($action) {
         $env:CLUB_CHECK = if ($check) { '1' } else { $null }
         $dir = $serverDir
         $webPort = 5173
-        if ($check) {
+        if ($isolated) {
             $port = Get-FreePort
             do { $webPort = Get-FreePort } while ($webPort -eq $port)
         } else {
@@ -86,12 +88,17 @@ function Invoke-Game($action) {
         }
         $gameArgs = '--path .'
         $viteArgs = "`"$vite`" --host 127.0.0.1 --port $webPort --strictPort"
-        if ($check) {
+        if ($isolated) {
             $dir = $scratch
             $env:APPDATA = [IO.Directory]::CreateDirectory("$scratch\Roaming").FullName
             $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$scratch\Local").FullName
             $credential = [pscredential]::new([guid]::NewGuid().ToString('N'),(ConvertTo-SecureString ([guid]::NewGuid().ToString('N')) -AsPlainText -Force))
-            $gameArgs += ' --headless --quit-after 4'
+            if ($trial) {
+                Write-Host '临时试玩：请注册测试账号，退出后本次进度不保留。请保持此窗口开启。' -ForegroundColor Yellow
+                $gameArgs += ' -- --local-trial'
+            } else {
+                $gameArgs += ' --headless --quit-after 4'
+            }
             # Disable dotenv and keep Vite's dependency cache out of the developer profile.
             $viteArgs = "--input-type=module -e `"import {createServer} from 'vite'; const s=await createServer({envFile:false,cacheDir:process.env.LOCALAPPDATA+'/vite',server:{host:'127.0.0.1',port:$webPort,strictPort:true}});await s.listen()`""
         } else {
@@ -103,7 +110,7 @@ function Invoke-Game($action) {
             $missing = Get-MissingSeabreezeAsset
             if ($missing) { throw "Godot 导入后仍缺少资源：$missing.png 的 .ctex 文件。" }
         }
-        if (!$check) { Assert-NoInstance; Assert-ServerFiles $dir }
+        if (!$isolated) { Assert-NoInstance; Assert-ServerFiles $dir }
         $svc = Start-LocalProcess $exe $dir '-demo' $credential
         $adminPath = '/admin/api/formations/options'
         Wait-LocalService $svc $port @('/v1/lineup','/v1/wallet',$adminPath)
@@ -112,7 +119,7 @@ function Invoke-Game($action) {
         $url = "http://127.0.0.1:$webPort/admin/"
         Assert-AdminPage $url
         if ($svc.HasExited -or $web.HasExited) { throw '服务在启动游戏前已退出。' }
-        if (!$check) { Start-Process $url }
+        if (!$isolated) { Start-Process $url }
         $app = Start-LocalProcess $godot $clientDir $gameArgs
         $deadline = [datetime]::UtcNow.AddSeconds(90)
         while (!$app.WaitForExit(500)) {
@@ -135,13 +142,13 @@ function Invoke-Game($action) {
     }
 }
 try {
-    if ($options.Count -gt 1 -or ($options.Count -and $options[0] -notin '--check','--check-stage')) { throw '仅支持 --check 或 --check-stage。' }
+    if ($options.Count -gt 1 -or ($options.Count -and $options[0] -notin '--check','--check-stage','--trial')) { throw '仅支持 --check、--check-stage 或 --trial。' }
     if ($options.Count) { $env:CLUB_PORT = $null }
     . "$PSScriptRoot\launch-local.ps1"
     if ($MyInvocation.InvocationName -eq '.') { return }
     Invoke-Game $options[0]
 } catch {
     Write-Host "启动失败：$($_.Exception.Message)" -ForegroundColor Red
-    if (!$options.Count) { [void](Read-Host '按回车关闭窗口') }
+    if (!$options.Count -or $options[0] -eq '--trial') { [void](Read-Host '按回车关闭窗口') }
     exit 1
 }

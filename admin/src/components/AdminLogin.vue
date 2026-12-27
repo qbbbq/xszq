@@ -19,7 +19,7 @@ async function submit() {
   <main class="login-screen">
     <section class="login-card">
       <div class="brand-symbol" aria-hidden="true">热</div>
-      <div class="eyebrow"><strong style="font-size: 20px">热血球球</strong><small style="font-size: 13px">怀旧版</small> · 管理中心</div>
+      <div class="eyebrow"><strong style="font-size: 20px">热血球球</strong><small style="font-size: 13px">换旧版</small> · 管理中心</div>
       <h1>欢迎回来</h1>
       <p class="muted">登录管理员账号，维护你的球员资料库。</p>
         <el-form label-position="top" :disabled="busy" @submit.prevent="submit" class="login-form">

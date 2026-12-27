@@ -18,7 +18,7 @@ func TestAdminStarterKit(t *testing.T) {
 	adminCall(t, c.router, "PUT", path, "", body, 401)
 	token := adminLogin(t, c.router)
 	var opts game.StarterKitOptions
-	if err := json.Unmarshal(adminCall(t, c.router, "GET", path+"/options", token, "", 200), &opts); err != nil || len(opts.Items) != 9 || len(opts.Gear) != 3 || len(opts.Cards) == 0 || opts.Cards[0].VersionID == 0 || opts.Cards[0].Name == "" || opts.Cards[0].Quality == 0 {
+	if err := json.Unmarshal(adminCall(t, c.router, "GET", path+"/options", token, "", 200), &opts); err != nil || len(opts.Items) != 11 || len(opts.Gear) != 3 || len(opts.Cards) == 0 || opts.Cards[0].VersionID == 0 || opts.Cards[0].Name == "" || opts.Cards[0].Quality == 0 {
 		t.Fatal("options", err)
 	}
 	get := func() string { return string(adminCall(t, c.router, "GET", path, token, "", 200)) }

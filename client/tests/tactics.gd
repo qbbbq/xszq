@@ -167,7 +167,6 @@ func _run():
 	await press("卡片背包")
 	await press("选择卡片 #%d"%restored.id)
 	await press("使用球员卡")
-	await press("确认使用")
 	await press("球队阵容")
 	var joined:Dictionary=app.team.players.back()
 	if not require(not joined.starter and joined.version_id==returned.version_id and app.tactics.current.bench==order.slice(1)+[int(joined.id)] and app.R.find(app.team.cards,"id",restored.id).is_empty(),"退回卡经背包确认后应追加到替补末尾"):return

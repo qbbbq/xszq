@@ -133,6 +133,8 @@ func render(host):
 	redraw_lineup()
 
 func redraw_lineup():
+	selection_border=null
+	selection_nodes.clear()
 	# Keep the stadium and unchanged mini cards mounted across local edits.
 	for entry in targets.values():
 		if entry.id:reusable[entry.id]=entry.tile
@@ -176,8 +178,47 @@ func redraw_lineup():
 		board.remove_child(tile)
 		tile.queue_free()
 	reusable.clear()
-	if not picked.is_empty():details()
 	navigation()
+	show_selection()
+
+# Changing focus does not change formation, drag targets, save state or bench pages.
+var selection_nodes:Array=[]
+var selection_border:Panel
+
+func show_selection():
+	var start:=board.get_child_count()
+	if not picked.is_empty():details()
+	selection_controls()
+	selection_nodes=board.get_children().slice(start)
+
+func focus_player(id:int):
+	for target in targets:
+		if id!=targets[target].id or not id:continue
+		var player:=R.find(app.team.players,"id",id)
+		if player.is_empty():break
+		picked=player
+		if not selection_border:
+			selection_border=highlight_card(target.get_rect())
+			board.move_child(selection_border,1)
+		else:
+			var rect:Rect2=target.get_rect().grow(2)
+			selection_border.position=rect.position
+			selection_border.size=rect.size
+		for child in selection_nodes:
+			board.remove_child(child)
+			child.queue_free()
+		show_selection()
+		return
+	redraw_lineup()
+
+func highlight_card(bounds:Rect2) -> Panel:
+	var rect:=bounds.grow(2)
+	var border:=box(board,rect.position.x,rect.position.y,rect.size.x,rect.size.y,Color.TRANSPARENT,Color("ffea75"),6)
+	var style:=border.get_theme_stylebox("panel") as StyleBoxFlat
+	style.set_border_width_all(2)
+	style.shadow_color=Color("ffd737b0")
+	style.shadow_size=5
+	return border
 
 func sprite(parent,region:Rect2,dest:Rect2):
 	return image(parent,region_texture(LINEUP_ART,region),dest.position.x,dest.position.y,dest.size.x,dest.size.y)
@@ -310,11 +351,7 @@ func card(player:Dictionary,slot:int,bounds:Rect2,spot:Dictionary={}):
 	var w:=bounds.size.x
 	var h:=bounds.size.y
 	if player.id==(app.player_id if visiting.is_empty() else picked.id):
-		var border:=box(board,x-2,y-2,w+4,h+4,Color.TRANSPARENT,Color("ffea75"),6)
-		var style:=border.get_theme_stylebox("panel") as StyleBoxFlat
-		style.set_border_width_all(2)
-		style.shadow_color=Color("ffd737b0")
-		style.shadow_size=5
+		selection_border=highlight_card(bounds)
 	var data:=player_profile(player)
 	var percent:=100
 	if not visiting.is_empty():percent=fit_by_id[player.id]
@@ -374,7 +411,7 @@ func filter_position(pos:String):
 	app.bench_position=pos
 	app.offset=0
 	if picked not in starters and pos!="" and not picked.is_empty() and app.version(picked).position!=pos:app.player_id=0
-	app.show_tab(1)
+	app.refresh_lineup_view()
 
 func bench_players(has_bench:bool):
 	var strip:=Rect2(148,448,65,111)
@@ -815,7 +852,7 @@ func formation_popup():
 	button(p,"撤销上一步",79,598,202,42,t.revert,true,not t.undo.is_empty(),17).name="UndoLineup"
 	button(p,"主罚与角球",305,598,202,42,t.open_pieces.bind(self),true,true,17).name="SetPieces"
 
-func navigation():
+func selection_controls():
 	var hint:="点属性查明细，点槽位换装"
 	if not picked.is_empty() and picked not in starters:hint="已选替补："+app.version(picked).name
 	var t=app.tactics
@@ -825,6 +862,18 @@ func navigation():
 	if not t.current.is_empty():hint="评分 %d · %s"%[t.score(),hint]
 	hint_label=text(board,hint,29,414,226,21,11,GOLD if t.dirty() else Color.WHITE)
 	hint_label.name="LineupHint"
+	if picked in starters or picked.is_empty() or t.incomplete():
+		var recommend:=framed_button(board,"推荐阵容",Rect2(441,365,90,23),app.open_tactics.bind(true),true,true,14,ButtonShape.RECOMMEND)
+		recommend.name="Recommend"
+		recommend.tooltip_text=recommend.text
+	else:
+		# 换人按钮底部与强化、背包热区重叠 5 像素，禁用时也要挡住点击。
+		var pos:String=app.version(picked).position
+		var choices:=starters.filter(func(s):return app.version(s).position==pos)
+		framed_button(board,"选择换下的首发",Rect2(410,363,121,31),app.choose_target.bind(choices,picked,true),true,not choices.is_empty(),13,ButtonShape.SWAP)
+
+func navigation():
+	var t=app.tactics
 	var controls_x:=254 if not t.current.is_empty() else 430
 	button(board,"撤销调整",controls_x,22,86,31,t.reset,false,t.dirty(),14).name="ResetLineup"
 	button(board,"保存阵容",controls_x+92,20,106,35,app.save_lineup,true,t.can_save(),16).name="SaveLineup"
@@ -838,15 +887,6 @@ func navigation():
 	hit(Rect2(152,57,30,32),"下一阵型",app.tactics.choose.bind(1)).name="FormationNext"
 	hit(Rect2(0,93,159,36),"阵型设置",app.open_tactics.bind(false)).name="FormationSettings"
 	if not picked.is_empty():hit(Rect2(0,130,157,36),"技能设置",skill_popup)
-	if picked in starters or picked.is_empty() or t.incomplete():
-		var recommend:=framed_button(board,"推荐阵容",Rect2(441,365,90,23),app.open_tactics.bind(true),true,true,14,ButtonShape.RECOMMEND)
-		recommend.name="Recommend"
-		recommend.tooltip_text=recommend.text
-	else:
-		# 换人按钮底部与强化、背包热区重叠 5 像素，禁用时也要挡住点击。
-		var pos:String=app.version(picked).position
-		var choices:=starters.filter(func(s):return app.version(s).position==pos)
-		framed_button(board,"选择换下的首发",Rect2(410,363,121,31),app.choose_target.bind(choices,picked,true),true,not choices.is_empty(),13,ButtonShape.SWAP)
 	hit(Rect2(684,386,74,64),"比赛",app.start_practice).tooltip_text="7 对 7 练习赛"
 	for entry in [[0,170,157,115,"天赋及训练"],[104,286,80,80,"教练"]]:
 		hit(Rect2(entry[0],entry[1],entry[2],entry[3]),entry[4],app.toast.bind(entry[4]+"暂未开放"))

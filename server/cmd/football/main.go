@@ -84,6 +84,10 @@ func adminOptions() api.AdminOptions {
 }
 
 func run(demo, migrate bool) error {
+	return runMode(demo, migrate, false)
+}
+
+func runMode(demo, migrate, starter bool) error {
 	if demo && migrate {
 		return errors.New("演示模式不可与远程迁移同时使用")
 	}
@@ -109,6 +113,9 @@ func run(demo, migrate bool) error {
 	if !demo {
 		pool.SetMaxOpenConns(12)
 		pool.SetConnMaxLifetime(3 * time.Minute)
+	}
+	if starter {
+		return game.UpgradeStarterOnly(db)
 	}
 	if demo || migrate {
 		if err := game.Migrate(db); err != nil {
@@ -164,6 +171,7 @@ func command(args []string) error {
 	fs := flag.NewFlagSet("football", flag.ContinueOnError)
 	demo := fs.Bool("demo", false, "独立本机演示库，含测试卡片")
 	migrate := fs.Bool("migrate", false, "初始化已配置的 MySQL 库后退出")
+	starter := fs.Bool("upgrade-starter", false, "仅升级已有 MySQL 的新手点券和道具 110、111，须同时确认 -offline")
 	var o catalogio.Options
 	fs.StringVar(&o.Mode, "catalog", "", "本机 SQLite: preflight 或 upgrade")
 	fs.StringVar(&o.DB, "db", "", "已有 SQLite 文件")
@@ -179,6 +187,18 @@ func command(args []string) error {
 	}
 	if fs.NArg() != 0 {
 		return errors.New("unexpected arguments")
+	}
+	if *starter {
+		onlyUpgrade := true
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name != "upgrade-starter" && f.Name != "offline" {
+				onlyUpgrade = false
+			}
+		})
+		if !o.Offline || !onlyUpgrade {
+			return errors.New("仅支持停服后独立执行 -upgrade-starter -offline")
+		}
+		return runMode(false, false, true)
 	}
 	var normal, offline bool
 	fs.Visit(func(f *flag.Flag) {

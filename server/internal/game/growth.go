@@ -129,42 +129,48 @@ func (s *Service) useItem(tx *gorm.DB, owner uint64, a Action, r *Result) error 
 		}
 		return awardCards(tx, owner, cards.Supreme, a.VersionID, 1, r)
 	case "open_pack":
-		if a != (Action{Kind: a.Kind, Item: a.Item}) || a.Item != NicePackItem && a.Item != LegendPackItem {
+		if a != (Action{Kind: a.Kind, Item: a.Item}) || packQuality[a.Item] == 0 {
 			return ErrInvalid
 		}
 		if err := consumeItem(tx, owner, a.Item, 1); err != nil {
 			return err
 		}
-		quality := cards.Blue
-		if a.Item == LegendPackItem {
-			quality = cards.Legend
-		}
-		return awardCards(tx, owner, quality, 0, 1, r)
+		return awardCards(tx, owner, packQuality[a.Item], 0, 1, r)
 	case "open_all":
-		if a != (Action{Kind: a.Kind, NiceCount: a.NiceCount, LegendCount: a.LegendCount}) || a.NiceCount < 0 || a.LegendCount < 0 || a.NiceCount == 0 && a.LegendCount == 0 {
+		packs := []struct {
+			item  int
+			count int64
+		}{
+			{NicePackItem, a.NiceCount}, {LegendPackItem, a.LegendCount},
+			{OrangePackItem, a.OrangeCount}, {VeteranPackItem, a.VeteranCount},
+		}
+		if a != (Action{Kind: a.Kind, NiceCount: a.NiceCount, LegendCount: a.LegendCount, OrangeCount: a.OrangeCount, VeteranCount: a.VeteranCount}) || (a.NiceCount == 0 && a.LegendCount == 0 && a.OrangeCount == 0 && a.VeteranCount == 0) {
 			return ErrInvalid
 		}
 		var x Snapshot
 		if err := x.loadInventory(tx, owner); err != nil {
 			return err
 		}
-		for i, n := range []int64{a.NiceCount, a.LegendCount} {
-			stock := x.Items[NicePackItem+i-NormalItem]
+		for _, p := range packs {
+			if p.count < 0 {
+				return ErrInvalid
+			}
+			stock := x.Items[p.item-NormalItem]
 			if stock.Locked {
 				stock.Available = 0
 			}
-			if stock.Available != n {
+			if stock.Available != p.count {
 				return ErrItemUnavailable
 			}
 		}
-		for i, n := range []int64{a.NiceCount, a.LegendCount} {
-			if n == 0 {
+		for _, p := range packs {
+			if p.count == 0 {
 				continue
 			}
-			if err := changeItem(tx, owner, NicePackItem+i, -n); err != nil {
+			if err := changeItem(tx, owner, p.item, -p.count); err != nil {
 				return err
 			}
-			if err := awardCards(tx, owner, []cards.Quality{cards.Blue, cards.Legend}[i], 0, n, r); err != nil {
+			if err := awardCards(tx, owner, packQuality[p.item], 0, p.count, r); err != nil {
 				return err
 			}
 		}
@@ -172,6 +178,8 @@ func (s *Service) useItem(tx *gorm.DB, owner uint64, a Action, r *Result) error 
 	}
 	return ErrInvalid
 }
+
+var packQuality = map[int]cards.Quality{NicePackItem: cards.Blue, LegendPackItem: cards.Legend, OrangePackItem: cards.Orange, VeteranPackItem: cards.Veteran}
 
 func grantableVersions(tx *gorm.DB) *gorm.DB {
 	return activeCatalogVersions(tx).Where("p.version_id IS NOT NULL AND (b.version_id IS NULL OR b.tombstoned = ?)", false)

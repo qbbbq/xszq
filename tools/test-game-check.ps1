@@ -49,10 +49,10 @@ function Get-ApiStatus($port,$path) {
 function Assert-AdminPage($url) { $calls.page=$url }
 function Start-Process($FilePath) { Require (!$env:ADMIN_PASSWORD) 'browser received password'; $calls.browser=$FilePath }
 $importCases = 'importFailure','players','field','net','incomplete','oldAtlas','aftermath'
-$scenarios = 'missing','busy','frontend','duplicate','build','early','foreign','lineup','wallet','proxy','failed','normal','custom','check','stage'
+$scenarios = 'missing','busy','frontend','duplicate','build','early','foreign','lineup','wallet','proxy','failed','normal','custom','trial','check','stage'
 foreach ($scenario in $scenarios + $importCases) {
     $calls=@{started=@();imports=@();stopped=@();probes=@();local=0}
-    $flag=switch ($scenario) { {$_ -eq 'check' -or $_ -in $importCases} {'--check'} stage {'--check-stage'} default {''} }
+    $flag=switch ($scenario) { {$_ -eq 'check' -or $_ -in $importCases} {'--check'} trial {'--trial'} stage {'--check-stage'} default {''} }
     $priorCheck = if ($scenario -ne 'check') { 'caller-marker' }
     $env:CLUB_CHECK = $priorCheck
     $port=if ($scenario -eq 'custom') {'18081'} else {'18080'}
@@ -65,7 +65,7 @@ foreach ($scenario in $scenarios + $importCases) {
             Require (!$info.EnvironmentVariables['ADMIN_PASSWORD'] -and !$info.EnvironmentVariables['ADMIN_USERNAME']) 'non-server received credentials'
         }
         if ($info.Arguments -like '*--path*') {
-            if ($flag) { Require ($info.EnvironmentVariables['CLUB_CHECK'] -eq '1') 'Godot missing self-check marker' }
+            if ($flag -and $scenario -ne 'trial') { Require ($info.EnvironmentVariables['CLUB_CHECK'] -eq '1') 'Godot missing self-check marker' }
             else { Require (!$info.EnvironmentVariables.ContainsKey('CLUB_CHECK')) 'Godot inherited stale self-check marker' }
         }
     }
@@ -74,7 +74,7 @@ foreach ($scenario in $scenarios + $importCases) {
         if ($scenario -eq 'incomplete') { Require ($failure -match 'seabreeze_net') 'missing asset diagnostic' }
         continue
     }
-    Require (($null -eq $failure) -eq ($scenario -in 'normal','custom','check','stage','players','field','net','oldAtlas','aftermath')) "unexpected result $failure"
+    Require (($null -eq $failure) -eq ($scenario -in 'normal','custom','trial','check','stage','players','field','net','oldAtlas','aftermath')) "unexpected result $failure"
     if ($scenario -in 'missing','busy','frontend','duplicate','build') { Require (!$calls.started.Count) 'started despite preflight'; continue }
     $svc=$calls.started[0]
     Require ($svc.Arguments -eq '-demo' -and $svc.EnvironmentVariables['ADMIN_PASSWORD']) 'server credential missing'
@@ -89,7 +89,11 @@ foreach ($scenario in $scenarios + $importCases) {
     foreach ($info in $calls.started[1..2]) { Require (!$info.EnvironmentVariables['ADMIN_PASSWORD'] -and $info.EnvironmentVariables['CLUB_PORT'] -eq $svc.EnvironmentVariables['CLUB_PORT']) 'child environment' }
     if ($flag) {
         Require (!$calls.local -and !$calls.browser -and $svc.WorkingDirectory -ne $serverDir -and ![IO.Directory]::Exists($svc.WorkingDirectory)) 'isolation'
-        Require ($calls.started[2].Arguments -like '*--headless*--quit-after 4*') 'headless'
+        if ($scenario -eq 'trial') {
+            Require ($calls.started[2].Arguments -eq '--path . -- --local-trial') 'interactive local trial only'
+        } else {
+            Require ($calls.started[2].Arguments -like '*--headless*--quit-after 4*') 'headless'
+        }
         Require ($svc.EnvironmentVariables['APPDATA'] -eq "$($svc.WorkingDirectory)\Roaming") 'profile'
         foreach ($key in 'ADMIN_USERNAME','ADMIN_PASSWORD') {
             $secret = $svc.EnvironmentVariables[$key]
