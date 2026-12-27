@@ -19,8 +19,7 @@ func _ready():
 	var config:=ConfigFile.new()
 	if not settings_path.is_empty() and config.load(settings_path)==OK:
 		enabled=config.get_value("music","enabled",true)!=false
-	if OS.has_feature("web") or OS.has_feature("android"):
-		tracks=["res://assets/stadium/overture.ogg"]
+	online_songs=OS.has_feature("web") or OS.has_feature("android")
 	player.volume_db=-12.0
 	add_child(player)
 	player.finished.connect(_advance)
@@ -43,7 +42,51 @@ func _exit_tree():
 	player.stop()
 	player.stream=null
 
+const SONG_HASHES=["6cda2d14e9107f11cac3af310289af97bf6b7b57173f6c0ffab3fbd0bff9815d","6e6e0e3c136106154fc4ed78c2a14185ddf5a61cd370633f8fa847a3a8c34459","c52f80a9cfaf414c92e2e0d2a2c75cd7c543f565568bacc0ecda71c61b55e6ed","f0df84f3923f4b8e5f81a1aee43d96a60ee2be1968d1d8a73c74146c060607a1","b50c8335ad262509c1e20023f1e9b02470a97364548b1fd5dc5ff9907ae8c5c5"]
+var fetching:=false
+var online_songs:=false
+var failed_song:=false
+
+func play_song(index:int):
+	if fetching:return
+	current=posmod(index,5)
+	failed_song=false
+	fetching=true
+	var name_on_disk:="club-song-v1-%d.bin"%(current+1)
+	var data:=PackedByteArray()
+	player.stop()
+	player.stream=null
+	_refresh()
+	if FileAccess.file_exists("res://"+name_on_disk):
+		data=FileAccess.get_file_as_bytes("res://"+name_on_disk)
+	else:
+		var req:=HTTPRequest.new()
+		add_child(req)
+		req.accept_gzip=false
+		req.body_size_limit=4000000
+		req.timeout=45
+		if req.request("https://football.whysss.cn/packages/"+name_on_disk)==OK:
+			var reply:Array=await req.request_completed
+			if reply[0]==HTTPRequest.RESULT_SUCCESS and reply[1]==200:data=reply[3]
+		req.queue_free()
+	fetching=false
+	if not data.is_empty():
+		var hash:=HashingContext.new()
+		hash.start(HashingContext.HASH_SHA256)
+		hash.update(data)
+		if hash.finish().hex_encode()==SONG_HASHES[current]:
+			var song:=AudioStreamMP3.new()
+			song.data=data
+			if song.get_length()>0:
+				player.stream=song
+				if enabled:player.play()
+	failed_song=player.stream==null
+	_refresh()
+
 func play_from(index:int):
+	if online_songs:
+		play_song(index)
+		return
 	player.stop()
 	player.stream=null
 	for offset in tracks.size():
@@ -59,6 +102,9 @@ func play_from(index:int):
 	_refresh()
 
 func _switch():
+	if enabled and failed_song:
+		play_song(current)
+		return
 	enabled=not enabled
 	if enabled and not player.has_stream_playback():
 		play_from(current)
@@ -132,9 +178,10 @@ func _fit():
 	toggle.position=Vector2(x,y)
 
 func _refresh():
-	toggle.disabled=enabled and player.stream==null
+	toggle.disabled=enabled and player.stream==null and not online_songs
 	toggle.text="关闭音乐" if enabled else "开启音乐"
 	if awaiting_gesture and enabled:toggle.text="点击播放音乐"
+	if enabled and failed_song:toggle.text="音乐未加载，点击重试"
 	if toggle.disabled:toggle.text="没有可播放的音乐"
 	toggle.tooltip_text=toggle.text
 	toggle.queue_redraw()

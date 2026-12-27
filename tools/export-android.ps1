@@ -52,7 +52,7 @@ try {
     # Only tracked game sources plus the verified card pack. Never copy local music.
     $work = Join-Path $output ('build-' + [guid]::NewGuid())
     $source = Join-Path $work 'client'
-    $files = git -C $project -c core.quotepath=false ls-files --cached --others --exclude-standard -- client
+    $files = git -C $project -c core.quotepath=false ls-files --cached -- client
     if ($LASTEXITCODE -or !$files) { throw 'Cannot enumerate client sources' }
     foreach ($file in $files) {
         if ($file -notmatch '^client/' -or $file -match '^client/assets/music/|\.(mp3|p12|jks|keystore|dpapi|apk)$|export_credentials') { throw "Unexpected input: $file" }
@@ -68,6 +68,13 @@ try {
     $pack = Join-Path (Join-Path $output 'packages') $art.file
     if (!(Test-Path -LiteralPath $pack) -or (Get-FileHash -LiteralPath $pack).Hash -ne $art.sha256) { throw 'Build card art with tools/build-card-art.py first' }
     [IO.File]::Copy($pack,(Join-Path $source $art.file))
+    $songs = @('6cda2d14e9107f11cac3af310289af97bf6b7b57173f6c0ffab3fbd0bff9815d','6e6e0e3c136106154fc4ed78c2a14185ddf5a61cd370633f8fa847a3a8c34459','c52f80a9cfaf414c92e2e0d2a2c75cd7c543f565568bacc0ecda71c61b55e6ed','f0df84f3923f4b8e5f81a1aee43d96a60ee2be1968d1d8a73c74146c060607a1','b50c8335ad262509c1e20023f1e9b02470a97364548b1fd5dc5ff9907ae8c5c5')
+    for ($n=1; $n -le 5; $n++) {
+        $track = "club-song-v1-$n.bin"
+        $inputFile = Join-Path (Join-Path $output 'packages') $track
+        if ((Get-FileHash -LiteralPath $inputFile).Hash -ne $songs[$n-1]) { throw "Track $n mismatch" }
+        [IO.File]::Copy($inputFile,(Join-Path $source $track))
+    }
     $preset = [IO.File]::ReadAllText("$source\export_presets.cfg").Split([string[]]@('[preset.2]'),[StringSplitOptions]::None)[0]
     if ($preset -notmatch 'version/name="(\d+\.\d+\.\d+)"') { throw 'Missing Android version' }
     $version = $Matches[1]
@@ -92,7 +99,7 @@ try {
         if ($LASTEXITCODE -or !$info[0].StartsWith("package: name='cn.whysss.football' versionCode='$code' versionName='$version' ") -or !($info -contains "sdkVersion:'24'")) { throw 'Package, Android SDK or version mismatch' }
         $entries = & "$build\aapt.exe" list candidate.apk
         if ($LASTEXITCODE -or ($entries -match 'assets/music/|\.mp3|\.mp3str')) { throw 'Unexpected audio assets' }
-        if (!($entries -contains ("assets/" + $art.file)) -or !($entries -match 'overture[.]ogg[.]import$')) { throw 'Card pack or bundled music missing' }
+        if (!($entries -contains ("assets/" + $art.file)) -or @($entries -match '^assets/club-song-v1-[1-5][.]bin$').Count -ne 5) { throw 'Card pack or bundled music missing' }
         & "$build\zipalign.exe" -c -P 16 4 candidate.apk
         if ($LASTEXITCODE) { throw 'Alignment check failed' }
     } finally { Pop-Location }

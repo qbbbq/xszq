@@ -18,8 +18,10 @@ unzip -q engine.zip
 unzip -p templates.tpz templates/web_nothreads_release.zip > "$templates/web_nothreads_release.zip"
 engine="$work/Godot_v4.5.1-stable_linux.x86_64"
 cd "$root"
+node tools/prepare-web.mjs client
 "$engine" --headless --path client --import 2>&1 | tee "$work/import.log"
 "$engine" --headless --path client --export-release 'Football Web' "$root/bundle/public/play/index.html" 2>&1 | tee "$work/export.log"
 if grep -E 'SCRIPT ERROR|Parse Error|Export failed|Failed loading resource' "$work"/*.log; then exit 1; fi
 for ext in html js wasm pck; do test -s "bundle/public/play/index.$ext"; done
+node tools/web-boot.mjs bundle/public/play
 node tools/compress-web.mjs bundle/public/play
