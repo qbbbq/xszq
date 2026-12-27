@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adjustWallet, getWalletLedger, listWallets } from '../api'
@@ -99,6 +100,7 @@ watch(() => [adjustForm.currency, adjustForm.direction, adjustForm.amount, adjus
 })
 
 function openAdjust(row: WalletAccount) {
+  if (!can('wallet.adjust')) return
   if (!alive || saving.value) return
   adjustSession++
   adjustTarget.value = row
@@ -124,6 +126,7 @@ function onAdjustToggle(value: boolean) {
   if (!value) closeAdjust()
 }
 async function submitAdjust() {
+  if (!can('wallet.adjust')) return
   if (!alive || saving.value || !adjustOpen.value || !adjustTarget.value) return
   const target = adjustTarget.value
   const validation = validateWalletAdjustment({
@@ -188,6 +191,7 @@ const ledgerTypeOptions: WalletLedgerType[] = ['all', 'income', 'expense']
 let ledgerRequestId = 0
 
 function openLedger(row: WalletAccount) {
+  if (!can('wallet.ledger')) return
   if (!alive) return
   ledgerRequestId++
   ledgerTarget.value = row
@@ -205,6 +209,7 @@ function openLedger(row: WalletAccount) {
   void loadLedger()
 }
 async function loadLedger() {
+  if (!can('wallet.ledger')) return
   if (!alive || !ledgerTarget.value || !ledgerOpen.value) return
   const targetId = ledgerTarget.value.id
   const current = ++ledgerRequestId
@@ -330,8 +335,8 @@ onBeforeUnmount(() => {
           <el-table-column label="金币" width="130"><template #default="{ row }"><span class="mono wallet-balance" :data-test="`coins-${row.id}`">{{ row.coins }}</span></template></el-table-column>
           <el-table-column label="点券" width="130"><template #default="{ row }"><span class="mono wallet-balance" :data-test="`vouchers-${row.id}`">{{ row.vouchers }}</span></template></el-table-column>
           <el-table-column label="操作" width="160" fixed="right"><template #default="{ row }">
-            <el-button link type="primary" :data-test="`adjust-${row.id}`" @click="openAdjust(row)">调账</el-button>
-            <el-button link type="primary" :data-test="`ledger-${row.id}`" @click="openLedger(row)">明细</el-button>
+            <el-button link type="primary" v-if="can('wallet.adjust')" :data-test="`adjust-${row.id}`" @click="openAdjust(row)">调账</el-button>
+            <el-button link type="primary" v-if="can('wallet.ledger')" :data-test="`ledger-${row.id}`" @click="openLedger(row)">明细</el-button>
           </template></el-table-column>
         </el-table>
       </div>
@@ -339,7 +344,7 @@ onBeforeUnmount(() => {
     </section>
     <p class="page-notice"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor"/><path d="M10 9v5m0-8v1" stroke="currentColor" stroke-linecap="round"/></svg>调账仅改变玩家金币或点券余额，每次变动都会记录管理员、原因、时间与变动前后余额；流水只追加，不可编辑或删除。</p>
 
-    <el-dialog :model-value="adjustOpen" title="钱包调账" width="680px" class="wallet-adjust-dialog" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" @update:model-value="onAdjustToggle">
+    <el-dialog v-if="can('wallet.adjust')" :model-value="adjustOpen" title="钱包调账" width="680px" class="wallet-adjust-dialog" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" @update:model-value="onAdjustToggle">
       <template v-if="adjustTarget">
         <div class="wallet-target-card">
           <div class="wallet-target-head"><strong>{{ adjustTarget.username }}</strong><span class="mono">#{{ adjustTarget.id }}</span></div>
@@ -383,7 +388,7 @@ onBeforeUnmount(() => {
       </template>
     </el-dialog>
 
-    <el-drawer :model-value="ledgerOpen" title="钱包明细" size="940px" class="wallet-drawer" @update:model-value="onLedgerToggle">
+    <el-drawer v-if="can('wallet.ledger')" :model-value="ledgerOpen" title="钱包明细" size="940px" class="wallet-drawer" @update:model-value="onLedgerToggle">
       <div v-if="ledgerTarget" class="ledger-body">
         <div class="ledger-summary">
           <div class="ledger-player">

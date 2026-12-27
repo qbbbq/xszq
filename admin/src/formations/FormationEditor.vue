@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import type { PositionOption } from '../types'
@@ -68,6 +69,7 @@ function changePlace(code: string) {
   current.place = code
 }
 async function save() {
+  if (!can(props.formationId === null ? 'formations.create' : 'formations.edit')) return
   if (saving.value || !loaded.value) return
   error.value = validity.value
   if (error.value) return

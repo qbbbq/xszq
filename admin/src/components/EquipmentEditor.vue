@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { request } from '../api'
@@ -23,11 +24,13 @@ async function load() {
 }
 watch(kind, load, { immediate: true })
 async function save() {
+  if (!can('items.edit')) return
   if (busy.value || !validAttributes(draft.value)) return
   busy.value = true
   error.value = ''
   try {
     await ElMessageBox.confirm(`更新全服${gears[kind.value]}的 +0 加成？将影响已有装备和当前商城报价。`, '确认保存', { type: 'warning' })
+    if (!can('items.edit')) return
     await request(`/equipment/${kind.value}`, 'PUT', { base_attributes: { ...draft.value } })
     ElMessage.success('装备属性已保存')
   } catch (e) { if (e instanceof Error) error.value = e.message }
@@ -41,8 +44,8 @@ async function save() {
     </el-radio-group>
     <p class="field-hint">全服 +0 基础加成，每项 0～9999 整数。切换类型会丢弃未保存修改。</p>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
-    <AttributeInputs v-if="draft" :key="kind" v-model="draft" prefix="gear" />
+    <AttributeInputs v-if="draft" :inert="!can('items.edit')" :key="kind" v-model="draft" prefix="gear" />
     <el-button @click="load">重新加载</el-button>
-    <el-button type="primary" data-test="save-gear" :disabled="!validAttributes(draft)" @click="save">保存装备属性</el-button>
+    <el-button type="primary" v-if="can('items.edit')" data-test="save-gear" :disabled="!validAttributes(draft)" @click="save">保存装备属性</el-button>
   </el-form>
 </template>

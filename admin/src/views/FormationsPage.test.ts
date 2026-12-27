@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElMessage, ElMessageBox, ElPagination, ElSelect, type MessageBoxData } from 'element-plus'
@@ -449,4 +450,13 @@ describe('阵型模板列表', () => {
     wrapper.unmount(); pending.resolve(page(0, [])); await flushPromises()
     expect(listFormations).toHaveBeenCalledTimes(2)
   })
+})
+
+it('阵型预览按查看授权，复制随新增权而非编辑权', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '阵型', root: false, permissions: ['formations.view', 'formations.create'] }
+  const wrapper = open()
+  await flushPromises()
+  for (const key of ['preview', 'add-formation', 'copy-1']) expect(wrapper.find(`[data-test="${key}"]`).exists()).toBe(true)
+  for (const key of ['edit-1', 'toggle-1', 'delete-1']) expect(wrapper.find(`[data-test="${key}"]`).exists()).toBe(false)
 })

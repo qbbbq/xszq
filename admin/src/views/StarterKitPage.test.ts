@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElSelectV2 } from 'element-plus'
@@ -101,4 +102,15 @@ it('加载不完整禁止写入；保存失败保留草稿，冲突后必须重�
   await reload()
   expect(view.text()).toContain('版本 5')
   expect(view.text()).not.toContain('版本冲突')
+})
+
+it('只读可见已有物品，不能添加、删除或提交配置', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '查看', root: false, permissions: ['starter.view'] }
+  const { view, button, http } = await open()
+  expect(view.get('[name=vouchers]').attributes('disabled')).toBeDefined()
+  expect(button('保存配置')).toBeUndefined()
+  expect(button('删除')).toBeUndefined()
+  expect(view.findComponent(ElSelectV2).exists()).toBe(false)
+  expect(http).toHaveBeenCalledTimes(2)
 })

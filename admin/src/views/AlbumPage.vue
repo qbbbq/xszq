@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getItemPermissions, request } from '../api'
@@ -51,6 +52,7 @@ async function loadSources() {
   finally { loadingSources.value = false }
 }
 async function sync(save = false) {
+  if (save && !can('album.edit')) return
   if (busy.value || loadingSources.value) return
   if (save) {
     const c = config.value
@@ -124,7 +126,7 @@ const unit = {first:'每版本首次',star:'每版本累计张数',milestone:'�
       <div><h1>收藏与羁绊</h1><p v-if="config">配置版本 {{ config.revision }}{{ dirty ? ' · 未保存' : '' }}　{{ config.bonds.length }} 组羁绊 · {{ config.rules.length }} 条规则</p></div>
       <div class="tools">
         <el-button :disabled="busy || loadingSources" @click="sync()">重新加载</el-button>
-        <el-button type="primary" :loading="busy" :disabled="!dirty || conflict || !!sourceError || loadingSources || !!issue" @click="sync(true)">保存全部配置</el-button>
+        <el-button type="primary" :loading="busy" :disabled="!dirty || conflict || !!sourceError || loadingSources || !!issue" v-if="can('album.edit')" @click="sync(true)">保存全部配置</el-button>
       </div>
     </header>
     <div class="tools"><el-button v-for="(label,k) in tabs" :key="k" :type="tab === k ? 'primary' : 'default'" :disabled="busy" @click="switchTab(k)">{{ label }}</el-button></div>
@@ -138,8 +140,8 @@ const unit = {first:'每版本首次',star:'每版本累计张数',milestone:'�
         <h3>全局加成上限</h3>
         <p class="hint">每项细分属性分别封顶，填 0 关闭该类上限。以下模拟不修改配置。</p>
         <div class="fields">
-          <label>固定上限<input type="number" name="fixedCap" min="0" max="1000" v-model.number="config.fixed_cap" /></label>
-          <label>百分比上限（%）<input type="number" name="percentCap" min="0" max="100" v-model.number="config.percent_cap" /></label>
+          <label>固定上限<input type="number" :disabled="!can('album.edit')" name="fixedCap" min="0" max="1000" v-model.number="config.fixed_cap" /></label>
+          <label>百分比上限（%）<input type="number" :disabled="!can('album.edit')" name="percentCap" min="0" max="100" v-model.number="config.percent_cap" /></label>
         </div>
         <AlbumPreview :key="config.revision" :config="config" :sources="sources" :focus="bond" />
       </template>
@@ -147,8 +149,9 @@ const unit = {first:'每版本首次',star:'每版本累计张数',milestone:'�
         <div class="tools"><el-button @click="open()">返回列表</el-button><strong>{{ selected.name || '未命名' }}</strong>
           <span class="badge" :class="{active:selected.enabled}">{{ selected.enabled ? '保存后启用' : '草稿' }}</span>
           <el-button v-if="tab === 'bonds'" @click="switchTab('preview')">预览效果</el-button>
-          <el-button type="danger" text @click="remove(selected)">删除</el-button>
+          <el-button type="danger" text v-if="can('album.edit')" @click="remove(selected)">删除</el-button>
         </div>
+        <fieldset class="detail-fields" :disabled="!can('album.edit')">
         <div class="fields">
           <label>稳定标识<input name="key" v-model.trim="selected.key" :disabled="saved.has(selected)" maxlength="64" placeholder="英文、数字、短横线、下划线" /></label>
           <label>名称<input name="name" v-model="selected.name" /></label>
@@ -177,11 +180,12 @@ const unit = {first:'每版本首次',star:'每版本累计张数',milestone:'�
           </template>
           <AlbumRewards :rewards="rule.rewards" :sources="sources" :items="items" />
         </template>
+        </fieldset>
         <p role="alert" v-if="issue">{{ issue }}</p>
       </template>
       <template v-else>
         <div class="tools">
-          <el-button type="primary" plain @click="add">{{ tab === 'bonds' ? '新增组合' : '新增规则' }}</el-button>
+          <el-button type="primary" plain v-if="can('album.edit')" @click="add">{{ tab === 'bonds' ? '新增组合' : '新增规则' }}</el-button>
           <input type="search" v-model="filter" :placeholder="tab === 'bonds' ? '组合、成员或版本 ID' : '名称、标识或类型'" />
           <template v-if="!sourceError"><span class="hint">商城可得：橙卡 {{ available(sources,3).size }} 种 · 元老卡 {{ available(sources,4).size }} 种</span>
             <el-button :loading="loadingSources" @click="loadSources">刷新来源</el-button></template>
@@ -203,9 +207,9 @@ const unit = {first:'每版本首次',star:'每版本累计张数',milestone:'�
               <td>{{ row.rewards.map(r => rewardText(r,sources)).join('、') || '无' }}</td>
             </template>
             <td><span class="badge" :class="{active: row.enabled}">{{ row.enabled ? (tab === 'bonds' ? '发布' : '启用') : '草稿' }}</span></td>
-            <td><div class="tools"><el-button link type="primary" @click="open(row)">编辑</el-button>
-              <el-button link @click="row.enabled = !row.enabled">{{ row.enabled ? '停用' : tab === 'bonds' ? '发布' : '启用' }}</el-button>
-              <el-button link type="danger" @click="remove(row)">删除</el-button></div></td>
+            <td><div class="tools"><el-button link type="primary" @click="open(row)">{{ can('album.edit') ? '编辑' : '查看' }}</el-button>
+              <el-button link v-if="can('album.edit')" @click="row.enabled = !row.enabled">{{ row.enabled ? '停用' : tab === 'bonds' ? '发布' : '启用' }}</el-button>
+              <el-button link type="danger" v-if="can('album.edit')" @click="remove(row)">删除</el-button></div></td>
           </tr></tbody>
         </table></div>
         <p v-else>{{ filter ? '未找到匹配项' : '暂无配置' }}</p>
@@ -216,6 +220,7 @@ const unit = {first:'每版本首次',star:'每版本累计张数',milestone:'�
 
 <style>
 .album {
+  & .detail-fields { padding:0; border:0; margin:0; min-width:0 }
   & .panel { min-width:0; padding:20px; margin:16px 0 }
   & .page-heading { flex-wrap:wrap }
   & .tools { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:10px 0 }

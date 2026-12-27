@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
@@ -32,4 +33,22 @@ it('变更勾选使旧预览失效，提交失败可用同一批次重试',async
     expect(api.mock.calls[2]).toEqual(['/player-imports','POST',api.mock.calls[1][2]])
     expect(api.mock.calls[3]).toEqual(api.mock.calls[2])
   } finally {wrapper.unmount();confirm.mockRestore()}
+})
+
+it('可预览不代表可导入，导入权限也不单独允许上传头像', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '整理', root: false, permissions: ['imports.view'] }
+  const view = mount(PlayerImportsPage, { global: { plugins: [ElementPlus] } })
+  await flushPromises()
+  const button = (label: string) => view.findAll('button').find(b => b.text() === label)
+  await button('载入日本队 21 名候选')!.trigger('click')
+  await flushPromises()
+  expect(button('预览并检测')).toBeDefined()
+  expect(button('确认导入')).toBeUndefined()
+  identity.value = { username: '整理', root: false, permissions: ['imports.view', 'imports.edit'] }
+  await flushPromises()
+  expect(button('确认导入')).toBeDefined()
+  expect(button('联网匹配并审核头像')).toBeUndefined()
+  expect(view.find('.portrait-button').exists()).toBe(false)
+  expect(findPortrait).not.toHaveBeenCalled()
 })

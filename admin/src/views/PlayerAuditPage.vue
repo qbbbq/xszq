@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { request } from '../api'
@@ -47,6 +48,7 @@ function preview(mode: 'manual' | 'rating' | 'quality' | 'undo', items = selecte
   dialog.value = drafts.value.length > 0
 }
 async function submit() {
+  if (!can(undo.value ? 'audit.rollback' : 'audit.edit')) return
   if (busy.value || !canSave.value) return
   busy.value = true
   try {
@@ -71,7 +73,7 @@ onMounted(reload)
     <div class="page-heading">
       <div><h1>品质审查</h1><p>已检测 {{ rows.length }} 个版本，{{ rows.filter(r => r.issues.length).length }} 个存在异常。检测不会修改资料。</p></div>
       <el-space wrap>
-        <el-button v-if="last" :disabled="busy" data-test="undo" @click="preview('undo')">回滚最近一批</el-button>
+        <el-button v-if="last && can('audit.rollback')" :disabled="busy" data-test="undo" @click="preview('undo')">回滚最近一批</el-button>
         <el-button type="primary" :loading="busy" @click="reload">重新检测</el-button>
       </el-space>
     </div>
@@ -83,8 +85,8 @@ onMounted(reload)
     </section>
     <section class="panel table-panel">
       <div class="table-heading">
-        <h2>检测结果 <span class="count-badge">本页已选 {{ selected.length }}</span></h2>
-        <el-space wrap>
+        <h2>检测结果 <span v-if="can('audit.edit')" class="count-badge">本页已选 {{ selected.length }}</span></h2>
+        <el-space v-if="can('audit.edit')" wrap>
           <el-button :disabled="busy || !selected.length" @click="preview('rating')">按品质修正评分</el-button>
           <el-button :disabled="busy || !selected.length" type="primary" @click="preview('quality')">按评分修正品质</el-button>
         </el-space>
@@ -92,7 +94,7 @@ onMounted(reload)
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
       <div v-loading="busy" class="table-wrap">
         <el-table :data="visible" row-key="id" empty-text="没有符合条件的版本" @selection-change="selected = $event">
-          <el-table-column type="selection" :selectable="(r: AuditRow) => r.editable" width="44" />
+          <el-table-column v-if="can('audit.edit')" type="selection" :selectable="(r: AuditRow) => r.editable" width="44" />
           <el-table-column label="球员 / 版本" min-width="180"><template #default="{ row }">
             <strong>{{ row.name }}</strong> #{{ row.id }}<small>身份 {{ row.player_id }} · {{ row.code }}</small>
           </template></el-table-column>
@@ -105,7 +107,7 @@ onMounted(reload)
             <span v-else>无</span>
           </template></el-table-column>
           <el-table-column label="操作" fixed="right" width="96"><template #default="{ row }">
-            <el-button v-if="row.editable" link type="primary" :data-test="`edit-${row.id}`" @click="preview('manual', [row])">编辑</el-button>
+            <el-button v-if="can('audit.edit') && row.editable" link type="primary" :data-test="`edit-${row.id}`" @click="preview('manual', [row])">编辑</el-button>
             <span v-else>{{ playerTypeByQuality[row.quality] === 'custom' ? '定制只读' : '只读' }}</span>
           </template></el-table-column>
         </el-table>
@@ -132,7 +134,7 @@ onMounted(reload)
       </div>
       <template #footer>
         <el-button :disabled="busy" @click="dialog = false">取消</el-button>
-        <el-button type="primary" data-test="submit" :disabled="!canSave" :loading="busy" @click="submit">确认{{ undo ? '回滚' : '修改' }} {{ changes.length }} 项</el-button>
+        <el-button type="primary" v-if="can(undo ? 'audit.rollback' : 'audit.edit')" data-test="submit" :disabled="!canSave" :loading="busy" @click="submit">确认{{ undo ? '回滚' : '修改' }} {{ changes.length }} 项</el-button>
       </template>
     </el-dialog>
   </main>

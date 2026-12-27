@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { request } from '../api'
 import { ElMessageBox } from 'element-plus'
@@ -12,6 +13,7 @@ const props = defineProps<{ leaving?: boolean }>()
 const recipient = ref<Team>()
 const grants = ref<InstanceType<typeof CardGrants>>()
 function openGrants(row: Team) {
+  if (!can('teams.grant') && !can('teams.records')) return
   if (props.leaving || recipient.value || row.is_bot !== false || !Number.isSafeInteger(row.id) || row.id < 1) return
   recipient.value = { ...row }
 }
@@ -51,6 +53,7 @@ async function showTeam(id: number) {
   finally { busy.value = false }
 }
 async function reroll(index: number) {
+  if (!can('teams.create')) return
   if (!preview.value || busy.value) return
   busy.value = true; error.value = ''
   try { rows.value = (await request<{ items: Result[] }>('/teams/reroll', 'POST', {request_id: preview.value, index})).items }
@@ -65,6 +68,7 @@ async function manage(remove: boolean, targets: Team[]) {
   busy.value = true
   try {
     await ElMessageBox.confirm(`确定${action}${names}？${note}`, `${action}电脑球队`, {type: 'warning', confirmButtonText: `确认${action}`, cancelButtonText: '取消'})
+    if (!can(remove ? 'teams.delete' : 'teams.edit')) return
     const data = await request<{items:Result[]}>(`/teams/${remove ? 'delete' : 'regenerate'}`, 'POST', {ids: targets.map(t => t.id)})
     const failures = data.items.filter(r => r.error)
     outcome.value = `${action}成功 ${data.items.length-failures.length} 支，失败 ${failures.length} 支。` + failures.map(r => `#${r.id} ${r.error}`).join('；')
@@ -93,6 +97,7 @@ async function load(p = 1) {
   finally { if (seq === lastQuery) loading.value = false }
 }
 async function generate(mode: 'direct' | 'preview' | 'confirm') {
+  if (!can('teams.create')) return
   if (busy.value) return
   error.value = ''
   const confirm = mode === 'confirm'
@@ -128,7 +133,7 @@ onMounted(async () => {
 <template>
   <main class="page-content teams">
     <div class="page-heading"><div><h1>玩家管理</h1><p>综合阵容分数为七名首发球员的评分之和，不含装备和阵型效果。</p></div></div>
-    <section class="panel">
+    <section v-if="can('teams.create')" class="panel">
       <h2>生成电脑玩家</h2>
       <fieldset :disabled="busy">
         <div class="fields">
@@ -151,7 +156,6 @@ onMounted(async () => {
         <el-button v-else type="primary" data-test="generate" :loading="busy" @click="generate('direct')">一键生成</el-button>
         <el-button v-if="preview" :disabled="busy" @click="preview = ''; rows = []">取消预览</el-button>
       </div>
-      <p v-if="error" role="alert">{{ error }}</p>
       <div v-if="rows.length" class="results"><strong aria-live="polite">{{ summary }}</strong>
         <template v-for="(row,i) in rows" :key="i">
           <div class="actions">
@@ -173,11 +177,12 @@ onMounted(async () => {
         <input v-model="filters.high" type="number" min="0" max="6993" aria-label="最高分" placeholder="最高分" />
         <el-button native-type="submit" :loading="loading">查询</el-button>
       </form>
+      <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="listError" role="alert">{{ listError }}</p>
       <div class="fields"><span>已选 {{ selected.length }} 支电脑球队</span>
         <el-button :disabled="busy || loading || !selected.length || selected.length > 100" @click="openProfiles(selected, true)">批量预览资料</el-button>
-        <el-button :disabled="busy || !selected.length" @click="manage(false, selected)">批量重新生成阵容</el-button>
-        <el-button :disabled="busy || !selected.length" type="danger" plain @click="manage(true, selected)">批量删除</el-button>
+        <el-button v-if="can('teams.edit')" :disabled="busy || !selected.length" @click="manage(false, selected)">批量重新生成阵容</el-button>
+        <el-button v-if="can('teams.delete')" :disabled="busy || !selected.length" type="danger" plain @click="manage(true, selected)">批量删除</el-button>
       </div>
       <p v-if="outcome" role="status">{{ outcome }}</p>
       <el-table :data="teams" empty-text="暂无符合条件的玩家" stripe @selection-change="selected = $event">
@@ -191,18 +196,18 @@ onMounted(async () => {
         <el-table-column label="操作" fixed="right" width="280"><template #default="{row}">
           <el-button link type="primary" :disabled="busy" @click="showTeam(row.id)">查看阵容</el-button>
           <template v-if="row.is_bot">
-            <el-button link type="primary" :disabled="busy || loading" @click="openProfiles([row], false)">编辑资料</el-button>
-            <el-button link type="primary" :disabled="busy" @click="manage(false,[row])">重新生成阵容</el-button>
-            <el-button link type="danger" :disabled="busy" @click="manage(true,[row])">删除</el-button>
+            <el-button link type="primary" :disabled="busy || loading" @click="openProfiles([row], false)">{{ can('teams.edit') ? '编辑资料' : '查看资料' }}</el-button>
+            <el-button v-if="can('teams.edit')" link type="primary" :disabled="busy" @click="manage(false,[row])">重新生成阵容</el-button>
+            <el-button v-if="can('teams.delete')" link type="danger" :disabled="busy" @click="manage(true,[row])">删除</el-button>
           </template>
-          <el-button v-else-if="row.is_bot === false" link type="primary" :disabled="busy || loading || leaving || !!recipient" @click="openGrants(row)">发送球员卡</el-button>
+          <el-button v-else-if="row.is_bot === false && (can('teams.grant') || can('teams.records'))" link type="primary" :disabled="busy || loading || leaving || !!recipient" @click="openGrants(row)">{{ can('teams.grant') ? '发送球员卡' : '发卡记录' }}</el-button>
         </template></el-table-column>
       </el-table>
       <el-pagination :total="total" :page-size="20" :current-page="page" layout="prev, pager, next" @current-change="load" />
     </section>
     <TeamDetail v-if="detail" :team="detail" :options="options" :places="places" @close="detail = undefined" />
     <BotProfiles v-if="profiles" v-bind="profiles" @close="profiles = undefined" @saved="profilesSaved" />
-    <CardGrants v-if="recipient" ref="grants" :account="recipient" :leaving="leaving" @close="recipient = undefined" />
+    <CardGrants v-if="recipient && (can('teams.grant') || can('teams.records'))" ref="grants" :account="recipient" :leaving="leaving" @close="recipient = undefined" />
   </main>
 </template>
 

@@ -34,6 +34,7 @@ type PlayerFields struct {
 	Level            *int               `json:"level"`
 	Country          string             `json:"country"`
 	Club             string             `json:"club"`
+	KeepPortrait     bool               `json:"-"`
 	PreserveClub     bool               `json:"-"`
 	BaseStats        []int              `json:"base_stats"`
 	Skill            string             `json:"skill"`

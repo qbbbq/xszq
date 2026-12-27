@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
@@ -153,4 +154,13 @@ it('统计按配置版本拆分，审计显示前后价格和成员差异', asyn
   expect(view.find('[name=username]').exists()).toBe(false)
   expect(view.text()).toContain('100 → 200')
   expect(view.text()).toContain('8 → 7')
+})
+
+it('服务端全局可写也不能覆盖角色只读权限', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '只读', root: false, permissions: ['draw.view'] }
+  const { view, button } = await open(true)
+  expect(view.text()).toContain('当前为只读权限')
+  expect(button('发布配置')).toBeUndefined()
+  expect(button('抽卡记录')).toBeDefined()
 })

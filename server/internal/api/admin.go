@@ -43,6 +43,7 @@ func httpQuery(c *gin.Context) (url.Values, error) {
 
 func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 	auth := newAdminAuth(options)
+	auth.service = s
 	g := r.Group("/admin/api", func(c *gin.Context) { c.Header("Cache-Control", "no-store") })
 	g.POST("/login", func(c *gin.Context) {
 		if !auth.enabled {
@@ -61,7 +62,14 @@ func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 			adminFail(c, err)
 			return
 		}
-		c.JSON(200, gin.H{"token": token})
+		id, err := auth.identity(token, options.DrawAccess)
+		if err != nil {
+			auth.logout(token)
+			adminFail(c, err)
+			return
+		}
+		recordEvent(s, game.AdminEvent{Operator: id.Username, Action: "登录", Status: 200})
+		c.JSON(200, gin.H{"token": token, "identity": id})
 	})
 	g.Use(func(c *gin.Context) {
 		if !auth.enabled {
@@ -69,14 +77,14 @@ func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 			return
 		}
 		token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
-		if !ok || !auth.authenticate(token) {
+		if !ok {
 			adminFail(c, game.ErrUnauthorized)
 			return
 		}
-		c.Set("adminToken", token)
-		c.Set("adminOperator", auth.operator)
+		auth.authorize(c, token, options.DrawAccess)
 	})
 	g.POST("/logout", func(c *gin.Context) { auth.logout(c.GetString("adminToken")); c.Status(204) })
+	registerAdminDirectory(g, s, auth)
 	registerAdminFormations(g, s)
 	registerAdminTeams(g, s)
 	registerAdminAlbum(g, s)
@@ -335,6 +343,10 @@ func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 		if !adminDecode(c, &in, fields) {
 			return
 		}
+		if !canChangePortrait(c) && (in.PortraitChange != nil || in.PortraitFile != "") {
+			c.AbortWithStatusJSON(403, gin.H{"error": "未授权管理头像"})
+			return
+		}
 		record, err := s.CreateCatalogPlayer(in)
 		if err != nil {
 			adminFail(c, err)
@@ -351,6 +363,13 @@ func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 		var in game.PlayerFields
 		if !adminDecode(c, &in, adminPlayerFields) {
 			return
+		}
+		if !canChangePortrait(c) {
+			if in.PortraitChange != nil {
+				c.AbortWithStatusJSON(403, gin.H{"error": "未授权管理头像"})
+				return
+			}
+			in.KeepPortrait = true
 		}
 		record, err := s.UpdateCatalogPlayer(id, in)
 		if err == game.ErrConflict && in.PortraitChange != nil {

@@ -1,3 +1,4 @@
+import { identity, type Identity } from './access'
 import type {
   PlayerCreate, PlayerFields, PlayerPage, PlayerQuery, PlayerRecord, PositionOption,
   WalletAccountPage, WalletAdjustInput, WalletAdjustResult, WalletLedgerPage, WalletLedgerQuery, WalletListQuery,
@@ -14,6 +15,7 @@ export function onAuthChange(listener: (loggedIn: boolean) => void) {
 }
 function setToken(value: string) {
   token = value
+  if (!value) identity.value = null
   for (const listener of listeners) listener(value !== '')
 }
 
@@ -39,9 +41,16 @@ export async function request<T>(path: string, method = 'GET', body?: unknown, o
 
 export async function login(username: string, password: string) {
   setToken('')
-  const result = await request<{ token: string }>('/login', 'POST', { username, password })
+  const result = await request<{ token: string; identity?: Identity }>('/login', 'POST', { username, password })
   if (!result.token) throw new Error('服务未返回有效的管理员令牌')
+  identity.value = result.identity ?? { username, root: false, permissions: [] } // no access until server supplies identity
   setToken(result.token)
+}
+export async function refreshIdentity() {
+  const current = token
+  if (!current) return
+  const result = await request<Identity>('/me')
+  if (token === current) identity.value = result
 }
 export async function logout() { try { if (token) await request('/logout', 'POST', {}) } finally { setToken('') } }
 export const getPositions = async () => (await request<{ items: PositionOption[] }>('/positions')).items

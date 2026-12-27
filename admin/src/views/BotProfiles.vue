@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref } from 'vue'
 import { request } from '../api'
 import { botAvatar } from '../botAvatar'
@@ -37,6 +38,7 @@ async function preview() {
   finally { loading.value = false }
 }
 async function save() {
+  if (!can('teams.edit')) return
   if (!valid.value || !changed.value || saving.value) return
   saving.value = true
   error.value = ''
@@ -50,19 +52,19 @@ onMounted(preview)
 </script>
 
 <template>
-  <el-dialog :model-value="true" :title="batch ? `重新生成资料预览（${ids.length} 名）` : `编辑电脑玩家资料 #${ids[0]}`"
+  <el-dialog :model-value="true" :title="batch ? `重新生成资料预览（${ids.length} 名）` : `${can('teams.edit') ? '编辑' : '查看'}电脑玩家资料 #${ids[0]}`"
     :width="batch ? 'min(760px, 94vw)' : 'min(440px, 94vw)'" :close-on-click-modal="false"
     :show-close="!saving" :close-on-press-escape="!saving" @close="emit('close')">
     <p v-if="loading" role="status">正在获取资料…</p>
     <div v-else-if="draft" class="editor">
       <div class="identity">
         <img :src="botAvatar(draft.avatar_seed)" alt="经理人头像" />
-        <el-button :disabled="saving" @click="draft.avatar_seed = draft.avatar_seed === candidate ? items[0]!.before.avatar_seed : candidate">
+        <el-button v-if="can('teams.edit')" :disabled="saving" @click="draft.avatar_seed = draft.avatar_seed === candidate ? items[0]!.before.avatar_seed : candidate">
           {{ draft.avatar_seed === candidate ? '恢复原头像' : '更换头像' }}
         </el-button>
       </div>
-      <label>经理人昵称<input v-model.trim="draft.manager" name="manager" :disabled="saving" /></label>
-      <label>球队名称<input v-model.trim="draft.club" name="club" :disabled="saving" /></label>
+      <label>经理人昵称<input v-model.trim="draft.manager" name="manager" :disabled="saving || !can('teams.edit')" /></label>
+      <label>球队名称<input v-model.trim="draft.club" name="club" :disabled="saving || !can('teams.edit')" /></label>
       <span v-if="!valid">请填写 1 至 64 个字符的昵称和球队名，并选择有效头像。</span>
     </div>
     <template v-else-if="items.length">
@@ -82,7 +84,7 @@ onMounted(preview)
       <div class="buttons">
         <el-button :disabled="saving" @click="emit('close')">取消</el-button>
         <el-button v-if="error || batch" :disabled="loading || saving" @click="preview">刷新资料</el-button>
-        <el-button type="primary" :disabled="!valid || !changed" :loading="saving" @click="save">{{ batch ? '确认重新生成资料' : '保存资料' }}</el-button>
+        <el-button v-if="can('teams.edit')" type="primary" :disabled="!valid || !changed" :loading="saving" @click="save">{{ batch ? '确认重新生成资料' : '保存资料' }}</el-button>
       </div>
     </template>
   </el-dialog>

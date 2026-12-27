@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElMessage, ElMessageBox, ElPagination, type MessageBoxData } from 'element-plus'
@@ -386,4 +387,22 @@ describe('钱包明细', () => {
     pending.resolve(ledgerPage({ items: [entry({ reason: '卸载后流水' })] })); await flushPromises()
     expect(body().text()).not.toContain('卸载后流水')
   })
+})
+
+it('钱包调账和流水独立授权；权限变化立即收起调账入口', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '财务', root: false, permissions: ['wallet.view', 'wallet.adjust'] }
+  const wrapper = await mountList()
+  expect(wrapper.find('[data-test="ledger-101"]').exists()).toBe(false)
+  await openAdjustDialog()
+  expect(body().find('[data-test="adjust-confirm"]').exists()).toBe(true)
+  identity.value = { username: '财务', root: false, permissions: ['wallet.view', 'wallet.ledger'] }
+  await flushPromises()
+  expect(wrapper.find('[data-test="adjust-101"]').exists()).toBe(false)
+  expect(body().find('[data-test="adjust-confirm"]').exists()).toBe(false)
+  expect(getWalletLedger).not.toHaveBeenCalled()
+  await wrapper.get('[data-test="ledger-101"]').trigger('click')
+  await flushPromises()
+  expect(getWalletLedger).toHaveBeenCalledOnce()
+  expect(adjustWallet).not.toHaveBeenCalled()
 })

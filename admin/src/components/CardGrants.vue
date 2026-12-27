@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { listPlayers, request } from '../api'
 import { qualities, type PlayerRecord } from '../types'
@@ -35,6 +36,7 @@ async function loadCatalog() {
     // The catalog's keyword filter does not search numeric IDs.
     const rows: PlayerRecord[] = []
     for (let next = 1; ; next++) {
+      if (!can('teams.grant')) return
       const { items, total } = await listPlayers({ page: next, page_size: 50 })
       if (disposed) return
       rows.push(...items)
@@ -44,11 +46,11 @@ async function loadCatalog() {
   } catch (e) { catalogError.value = (e as Error).message }
   finally { loading.value = false }
 }
-onMounted(loadCatalog)
+onMounted(() => { if (can('teams.grant')) void loadCatalog(); else if (can('teams.records')) void loadHistory() })
 
 const history = shallowRef<History>(), reading = ref(false), historyError = ref('')
 async function loadHistory(next = 1) {
-  if (reading.value || sending.value) return
+  if (!can('teams.records') || reading.value || sending.value) return
   reading.value = true; historyError.value = ''
   try {
     const data = await request<History>(`${path}?page=${next}&page_size=10`)
@@ -67,7 +69,7 @@ const valid = computed(() => selected.value && Number.isInteger(level.value) && 
 const order = shallowRef<GrantInput>(), receipt = shallowRef<Grant>()
 const sending = ref(false), error = ref(''), key = ref('')
 function review() {
-  if (!valid.value || !selected.value || order.value || receipt.value || props.leaving) return
+  if (!can('teams.grant') || !valid.value || !selected.value || order.value || receipt.value || props.leaving) return
   error.value = ''
   order.value = { version_id: selected.value.id, level: level.value, quantity: quantity.value, reason: trimmed.value }
 }
@@ -80,7 +82,7 @@ function abandon() {
 }
 async function send() {
   const body = order.value
-  if (!body || sending.value || receipt.value || disposed || props.leaving || reading.value) return
+  if (!can('teams.grant') || !body || sending.value || receipt.value || disposed || props.leaving || reading.value) return
   sending.value = true; error.value = ''; history.value = undefined; historyError.value = ''
   key.value ||= createIdempotencyKey()
   try {
@@ -103,14 +105,14 @@ async function send() {
 </script>
 
 <template>
-  <el-dialog :model-value="true" title="发送球员卡" width="min(920px,96vw)" top="5vh" :close-on-click-modal="false"
+  <el-dialog :model-value="true" :title="can('teams.grant') ? '发送球员卡' : '发卡记录'" width="min(920px,96vw)" top="5vh" :close-on-click-modal="false"
     :show-close="!sending && !key" :close-on-press-escape="!sending && !key" :before-close="() => confirmLeave() && emit('close')">
     <div class="grant">
       <header><strong>账号 #{{ account.id }} · 经理 {{ account.manager }} · 球队 {{ account.club }}</strong>
-        <el-button :loading="reading" :disabled="sending" @click="loadHistory()">发卡记录</el-button>
+        <el-button v-if="can('teams.records')" :loading="reading" :disabled="sending" @click="loadHistory()">发卡记录</el-button>
       </header>
       <p v-if="historyError" role="alert">{{ historyError }}</p>
-      <section v-if="history" class="history">
+      <section v-if="can('teams.records') && history" class="history">
         <p v-if="!history.records.length">暂无发卡记录</p>
         <article v-for="r in history.records" :key="r.id">
           <strong>#{{ r.id }} · {{ r.name }}（版本 #{{ r.version_id }}）+{{ r.level }} × {{ r.quantity }} 张</strong>
@@ -118,13 +120,13 @@ async function send() {
           <details><summary>卡实例编号</summary>{{ r.card_ids.join('、') }}</details>
         </article>
         <header><el-pagination :disabled="reading" :total="history.total" :current-page="history.page" :page-size="10" layout="total, prev, pager, next" @current-change="loadHistory" />
-          <el-button link @click="history = undefined">收起记录</el-button></header>
+          <el-button v-if="can('teams.grant')" link @click="history = undefined">收起记录</el-button></header>
       </section>
       <div v-if="receipt" role="status">
         <strong>发送成功 · 记录 #{{ receipt.id }} · {{ receipt.name }} +{{ receipt.level }} × {{ receipt.quantity }} 张</strong>
         <p>卡实例编号：{{ receipt.card_ids.join('、') }}</p>
       </div>
-      <template v-else>
+      <template v-else-if="can('teams.grant')">
         <template v-if="!order">
           <div class="filters">
             <input v-model="keyword" name="cardKeyword" aria-label="搜索球员卡" placeholder="球员名、版本名 / 代码或编号">
@@ -165,8 +167,8 @@ async function send() {
     </div>
     <template #footer>
       <el-button v-if="!order" @click="emit('close')">{{ receipt ? '完成' : '取消' }}</el-button>
-      <el-button v-if="!order && !receipt" type="primary" :disabled="!valid || leaving" @click="review">核对发卡</el-button>
-      <template v-if="order">
+      <el-button v-if="can('teams.grant') && !order && !receipt" type="primary" :disabled="!valid || leaving" @click="review">核对发卡</el-button>
+      <template v-if="order && can('teams.grant')">
         <el-button v-if="!key" @click="order = undefined">返回修改</el-button>
         <el-button v-else :disabled="sending" @click="abandon">放弃重试并关闭</el-button>
         <el-button type="primary" :loading="sending" :disabled="reading || leaving" @click="send">{{ key && !sending ? '原单重试' : '确认发送' }}</el-button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getPositions } from '../api'
@@ -152,7 +153,7 @@ async function mutate(row: Formation, action: Action) {
     try { await ElMessageBox.confirm(`确定${verb}「${row.name}」吗？${detail}`, `${verb}阵型模板`, { type: 'warning', confirmButtonText: `确认${verb}`, cancelButtonText: '取消', ...(action === 'delete' ? { confirmButtonClass: 'el-button--danger' } : {}) }) }
     catch { return }
     finally { confirming = false }
-    if (!alive) return
+    if (!alive || !can(action === 'copy' ? 'formations.create' : action === 'delete' ? 'formations.delete' : 'formations.edit')) return
     if (action === 'copy') {
       const result = await copyFormation(row.id)
       if (!alive) return
@@ -191,7 +192,7 @@ onBeforeUnmount(() => {
   <main class="page-content">
     <div class="page-heading">
       <div><h1>阵型模板</h1><p>管理七人站位、阵型增益与克制规则。友谊赛和玩家挑战赛使用开赛时的配置。</p></div>
-      <div class="filter-row"><el-button data-test="preview" :disabled="busy || !optionsReady || !options.length" @click="preview">双阵型预览</el-button><el-button type="primary" data-test="add-formation" :disabled="busy || !ready" @click="edit(null)"><span class="button-plus" aria-hidden="true">+</span>新增阵型</el-button></div>
+      <div class="filter-row"><el-button data-test="preview" :disabled="busy || !optionsReady || !options.length" @click="preview">双阵型预览</el-button><el-button type="primary" v-if="can('formations.create')" data-test="add-formation" :disabled="busy || !ready" @click="edit(null)"><span class="button-plus" aria-hidden="true">+</span>新增阵型</el-button></div>
     </div>
     <el-alert v-if="placesError" :title="placesError" type="error" :closable="false" show-icon class="form-error"><el-button text type="primary" data-test="retry-places" @click="loadPlaces">重新加载固定位置</el-button></el-alert>
     <el-alert v-if="positionsError" :title="positionsError" type="error" :closable="false" show-icon class="form-error"><el-button text type="primary" data-test="retry-positions" :loading="positionsLoading" @click="loadPositions">重新加载位置字典</el-button></el-alert>
@@ -215,17 +216,17 @@ onBeforeUnmount(() => {
           <el-table-column label="说明" min-width="180" show-overflow-tooltip><template #default="{ row }">{{ row.description || '暂无说明' }}</template></el-table-column>
           <el-table-column label="增益克制摘要" min-width="260" show-overflow-tooltip><template #default="{ row }">{{ summary(row) }}</template></el-table-column>
           <el-table-column label="操作" width="230" fixed="right"><template #default="{ row }">
-            <el-button link type="primary" :data-test="`edit-${row.id}`" :disabled="busy || !ready" @click="edit(row.id)">编辑</el-button>
-            <el-button link type="primary" :data-test="`copy-${row.id}`" :disabled="busy" :loading="mutation?.id === row.id && mutation?.action === 'copy'" @click="mutate(row, 'copy')">复制</el-button>
-            <el-button link :type="row.enabled ? 'warning' : 'success'" :data-test="`toggle-${row.id}`" :disabled="busy" :loading="mutation?.id === row.id && mutation?.action === 'toggle'" @click="mutate(row, 'toggle')">{{ row.enabled ? '停用' : '启用' }}</el-button>
-            <el-tooltip :disabled="!row.referenced_by.length" :content="deleteReason(row)" placement="top"><span :title="deleteReason(row)"><el-button link type="danger" :data-test="`delete-${row.id}`" :title="deleteReason(row)" :disabled="busy || !!row.referenced_by.length" :loading="mutation?.id === row.id && mutation?.action === 'delete'" @click="mutate(row, 'delete')">删除</el-button></span></el-tooltip>
+            <el-button link type="primary" v-if="can('formations.edit')" :data-test="`edit-${row.id}`" :disabled="busy || !ready" @click="edit(row.id)">编辑</el-button>
+            <el-button link type="primary" v-if="can('formations.create')" :data-test="`copy-${row.id}`" :disabled="busy" :loading="mutation?.id === row.id && mutation?.action === 'copy'" @click="mutate(row, 'copy')">复制</el-button>
+            <el-button link :type="row.enabled ? 'warning' : 'success'" v-if="can('formations.edit')" :data-test="`toggle-${row.id}`" :disabled="busy" :loading="mutation?.id === row.id && mutation?.action === 'toggle'" @click="mutate(row, 'toggle')">{{ row.enabled ? '停用' : '启用' }}</el-button>
+            <el-tooltip v-if="can('formations.delete')" :disabled="!row.referenced_by.length" :content="deleteReason(row)" placement="top"><span :title="deleteReason(row)"><el-button link type="danger" :data-test="`delete-${row.id}`" :title="deleteReason(row)" :disabled="busy || !!row.referenced_by.length" :loading="mutation?.id === row.id && mutation?.action === 'delete'" @click="mutate(row, 'delete')">删除</el-button></span></el-tooltip>
           </template></el-table-column>
         </el-table>
       </div>
       <div class="table-pagination"><span>共 {{ total }} 条{{ filtered ? '匹配' : '阵型模板' }}资料</span><el-pagination background :disabled="busy" :current-page="query.page" :page-size="query.page_size" :total="total" :page-sizes="[10, 20, 50]" layout="sizes, prev, pager, next" @current-change="changePage" @size-change="changeSize" /></div>
     </section>
     <p class="page-notice">修改规则不会改变历史战报。被球队或克制规则引用的模板不能删除。</p>
-    <FormationEditor ref="editor" v-model="editorOpen" :formation-id="selectedId" :places="places" :positions="positions" :options="options" @saved="saved" />
+    <FormationEditor v-if="can(selectedId === null ? 'formations.create' : 'formations.edit')" ref="editor" v-model="editorOpen" :formation-id="selectedId" :places="places" :positions="positions" :options="options" @saved="saved" />
     <FormationPreview v-model="previewOpen" :options="options" />
   </main>
 </template>

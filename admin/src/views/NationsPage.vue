@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getItemPermissions, getPlayer, request } from '../api'
@@ -19,7 +20,7 @@ const picker = ref<Reward>()
 const busy = ref(false), error = ref('')
 const history = ref<NationHistory>()
 const tab = ref<'config' | 'board' | 'records'>('config')
-const readonly = computed(() => season.value?.status !== 'draft')
+const readonly = computed(() => !can('nations.edit') || season.value?.status !== 'draft')
 const slots = computed(() => engineSlots(formations.value.find(f => f.name === season.value?.formation)?.slots ?? []))
 const actions = {save:'保存草稿', publish:'发布', withdraw:'撤回', end:'提前结束'}
 
@@ -100,6 +101,7 @@ function addRank() {
   ranks.push({from,to:from,rewards:[]})
 }
 function submit(action: keyof typeof actions) {
+  if (!can('nations.edit')) return
   const s = season.value
   if (!s || busy.value) return
   if (action === 'save' || action === 'publish') {
@@ -129,7 +131,7 @@ function showHistory(key: 'records' | 'board') {
   <main class="page-content nations">
     <header class="page-heading">
       <div><h1>国家挑战赛</h1><p>北京时间 · 开始时刻生效，结束时刻截止。发布后阵容与规则锁定。</p></div>
-      <div class="row"><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button type="primary" :disabled="busy || !season" @click="switchSeason(0)">新建期数</el-button></div>
+      <div class="row"><el-button :disabled="busy" @click="reload">重新加载</el-button><el-button type="primary" :disabled="busy || !season" v-if="can('nations.edit')" @click="switchSeason(0)">新建期数</el-button></div>
     </header>
     <div v-if="error" role="alert">{{ error }}</div>
     <template v-if="season">
@@ -144,7 +146,7 @@ function showHistory(key: 'records' | 'board') {
           <el-button :disabled="busy" :type="tab === 'records' ? 'primary' : 'default'" @click="showHistory('records')">战绩与发奖</el-button>
           <el-button :disabled="busy" :type="tab === 'board' ? 'primary' : 'default'" @click="showHistory('board')">传奇排名</el-button>
         </template>
-        <template v-if="tab === 'config'">
+        <template v-if="tab === 'config' && can('nations.edit')">
           <template v-if="!readonly">
             <el-button :disabled="busy" @click="submit('save')">保存草稿</el-button>
             <el-button type="primary" :disabled="busy" @click="submit('publish')">发布</el-button>
@@ -210,7 +212,7 @@ function showHistory(key: 'records' | 'board') {
           </tr></tbody>
         </table><p v-if="!history[tab]?.length">暂无记录</p>
       </section>
-      <NationPicker v-if="picker" @choose="choose" @close="picker=undefined" />
+      <NationPicker v-if="picker && !readonly" @choose="choose" @close="picker=undefined" />
     </template>
   </main>
 </template>

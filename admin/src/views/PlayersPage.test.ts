@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElMessageBox, ElPagination, ElSelect, type MessageBoxData } from 'element-plus'
@@ -108,4 +109,19 @@ describe('球员信息列表', () => {
     expect(wrapper.text()).toContain('列表读取失败')
     expect(wrapper.text()).not.toContain('最新结果')
   })
+})
+
+it('只读球员列表无新增、编辑、头像上传、删除和道具配置入口', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '只读', root: false, permissions: ['players.view'] }
+  const wrapper = open()
+  await flushPromises()
+  expect(wrapper.text()).toContain('测试球员')
+  expect(wrapper.text()).not.toContain('装备属性')
+  expect(wrapper.find('.portrait-button, [data-test="add-player"], [data-test="edit-9001"], [data-test="delete-9001"]').exists()).toBe(false)
+  identity.value = { username: '只读', root: false, permissions: ['players.view', 'players.portrait', 'items.view'] }
+  await flushPromises()
+  expect(wrapper.find('.portrait-button').exists()).toBe(true)
+  expect(wrapper.text()).toContain('装备属性')
+  expect(wrapper.find('[data-test="edit-9001"]').exists()).toBe(false)
 })

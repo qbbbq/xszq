@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref } from 'vue'
 import { request } from '../api'
 
@@ -11,7 +12,7 @@ const labels: Record<string,string> = { open: '开启联赛', close: '提前截�
 const state = ref<State>(), busy = ref(false), error = ref('')
 const actions = computed(() => {
   const v = state.value
-  if (!v) return []
+  if (!v || !can('contests.edit')) return []
   if (v.phase === 'idle') return ['open']
   if (v.paused) return ['resume']
   if (v.phase === 'signup') return ['close', 'pause']
@@ -20,7 +21,7 @@ const actions = computed(() => {
   return ['group', 'pause']
 })
 async function update(action = '') {
-  if (busy.value) return
+  if (busy.value || (action && !can('contests.edit'))) return
   const v = state.value
   const round = action === 'round' ? v?.next_round : 0
   if (action && !window.confirm(`确认${labels[action]}${round ? `（第 ${round} 轮）` : ''}？`)) return

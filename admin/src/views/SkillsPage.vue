@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref, watch } from 'vue'
 import { request } from '../api'
 import SkillConflicts from '../components/SkillConflicts.vue'
@@ -151,6 +152,7 @@ function checkFields(){
   return false
 }
 async function submit(mode:'save'|'reset'|'trial'|'toggle'){
+  if (mode !== 'trial' && !can('skills.edit')) return
   const row=selected.value
   if(!row||row.locked||busy.value)return
   if(mode!=='reset'){
@@ -225,7 +227,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
           <p v-if="selected.locked">版本绑定不匹配，仅展示资料，未启用实战。</p>
           <form v-else ref="form" novalidate @input="notice=''" @submit.prevent="submit('save')">
             <p v-if="editableProfile">{{selected.enabled?'实战已启用，停用后保留配置。':'未启用实战。保存草稿会更新展示资料，不会自动加成。'}}</p>
-            <fieldset :disabled="busy"><legend>版本技能</legend>
+            <fieldset :disabled="busy || !can('skills.edit')"><legend>版本技能</legend>
               <label>技能名称<input data-skill-name v-model.trim="selected.edit.skill" maxlength="64" required/></label>
               <template v-if="editableProfile">
                 <label>同版本卡门槛 +<input data-skill-level v-model.number="selected.edit.skill_level" type="number" min="1" max="9" required/></label>
@@ -233,7 +235,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
               </template>
             </fieldset>
             <p data-description><b>当前实战描述：</b>{{ description }}</p>
-            <fieldset :disabled="busy"><legend>实战参数 · 减免后最低 {{ minimumMinutes }} 分钟</legend>
+            <fieldset :disabled="busy || !can('skills.edit')"><legend>实战参数 · 减免后最低 {{ minimumMinutes }} 分钟</legend>
               <label>触发动作<select data-trigger v-model="config.trigger" :disabled="!!rebound||!!transfer" @change="changeTrigger"><option v-for="(name,k) in actions" :key="k" :value="k">{{ name }}</option></select></label>
               <label>冷却（分钟）<input data-cd type="number" :min="minimumMinutes" max="90" required :value="config.cooldown/60" @input="config.cooldown=($event.target as HTMLInputElement).valueAsNumber*60"/></label>
               <label v-if="editableProfile">发动概率 %<input data-chance type="number" min="0" max="100" step="0.01" required :value="config.contact.chance/100" @input="config.contact.chance=bp($event)"/></label>
@@ -244,13 +246,13 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
                 </template>
               </template>
             </fieldset>
-            <fieldset v-if="config.trigger==='save'" :disabled="busy"><legend>直接扑救</legend>
+            <fieldset v-if="config.trigger==='save'" :disabled="busy || !can('skills.edit')"><legend>直接扑救</legend>
               <label><input data-direct-save-toggle type="checkbox" :checked="config.direct_save!==undefined" @change="toggleAction('direct_save',$event)"/>启用直接扑救</label>
               <label v-if="config.direct_save!==undefined">成功率 %<input data-direct-save v-model.number="config.direct_save" type="number" min="0" max="100" required/></label>
               <small>技能发动后先判定直接扑救，未命中时保留原扑救加成。</small>
             </fieldset>
             <template v-if="config.trigger==='dribble'">
-              <fieldset :disabled="busy"><legend>突破控制</legend>
+              <fieldset :disabled="busy || !can('skills.edit')"><legend>突破控制</legend>
                 <label><input data-control-toggle type="checkbox" :checked="!!control" @change="toggleAction('control',$event)"/>启用控制</label>
                 <template v-if="control">
                   <label>时机<select data-control-timing v-model="control.timing"><option value="before">发动时</option><option value="after">突破成功后</option></select></label>
@@ -267,7 +269,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
                   <small>降幅为 0 时仍会使目标原地停留，无法拦截。</small>
                 </template>
               </fieldset>
-              <fieldset :disabled="busy"><legend>突破防护</legend>
+              <fieldset :disabled="busy || !can('skills.edit')"><legend>突破防护</legend>
                 <label><input data-protection-toggle type="checkbox" :checked="!!protection" @change="toggleAction('protection',$event)"/>启用防护</label>
                 <template v-if="protection">
                   <label>持续秒数（0 仅本次对抗）<input data-protection-seconds v-model.number="protection.seconds" type="number" min="0" max="5400" required/></label>
@@ -276,10 +278,10 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
                 </template>
               </fieldset>
             </template>
-            <PlayRules v-if="config.play" v-model="config.play" :trigger="config.trigger" :disabled="busy" @boost="boost" />
-            <label class="toggle"><input data-transfer-toggle type="checkbox" :disabled="busy" v-model="showTransfer" @change="toggleTransfer"/>启用属性掠夺</label>
-            <TransferRules v-if="showTransfer && config.transfer && transfer" v-model="config.transfer" :trigger="config.trigger" :disabled="busy" />
-            <fieldset v-if="rebound" :disabled="busy"><legend>补射 · 与首脚射门独立冷却</legend>
+            <PlayRules v-if="config.play" v-model="config.play" :trigger="config.trigger" :disabled="busy || !can('skills.edit')" @boost="boost" />
+            <label class="toggle"><input data-transfer-toggle type="checkbox" :disabled="busy || !can('skills.edit')" v-model="showTransfer" @change="toggleTransfer"/>启用属性掠夺</label>
+            <TransferRules v-if="showTransfer && config.transfer && transfer" v-model="config.transfer" :trigger="config.trigger" :disabled="busy || !can('skills.edit')" />
+            <fieldset v-if="rebound" :disabled="busy || !can('skills.edit')"><legend>补射 · 与首脚射门独立冷却</legend>
               <label>补射概率 %<input data-rebound-rate type="number" min="0" max="100" step="0.01" required :value="rebound.chance/100" @input="rebound.chance=bp($event)"/></label>
               <label>独立冷却（分钟）<input data-rebound-cd type="number" min="45" max="90" required :value="rebound.cooldown/60" @input="rebound.cooldown=($event.target as HTMLInputElement).valueAsNumber*60"/></label>
               <label><input type="checkbox" v-model="rebound.miss"/>本队射偏</label>
@@ -287,7 +289,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
               <label><input data-rebound-block type="checkbox" v-model="rebound.block"/>后卫封堵</label>
               <small>{{!rebound.chance||!(rebound.miss||rebound.save||rebound.block)?'补射已关闭。':'每次进攻最多补射一次。'}}领域挡球、越位和倒流不触发补射。</small>
             </fieldset>
-            <fieldset :disabled="busy"><legend>概率与伤害 · 受伤和伤退互斥</legend>
+            <fieldset :disabled="busy || !can('skills.edit')"><legend>概率与伤害 · 受伤和伤退互斥</legend>
               <label><input data-damage-toggle type="checkbox" v-model="showDamage" @change="toggleDamage"/>{{editableProfile?'启用伤害与判罚':'启用概率与伤害'}}</label>
               <template v-if="showDamage">
                 <label v-if="!editableProfile">发动 %<input data-chance type="number" min="0" max="100" step="0.01" required :value="config.contact.chance/100" @input="config.contact.chance=bp($event)"/></label>
@@ -302,11 +304,11 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
                 <label><input v-model="config.contact.exclude_keeper" type="checkbox"/>排除门将</label>
               </template>
             </fieldset>
-            <fieldset v-if="showDamage" :disabled="busy"><legend>实际造成伤害后判罚</legend>
+            <fieldset v-if="showDamage" :disabled="busy || !can('skills.edit')"><legend>实际造成伤害后判罚</legend>
               <label v-for="(name,k) in cards" :key="k">{{ name }} %<input type="number" min="0" max="100" step="0.01" required :value="config[k]/100" @input="config[k]=bp($event)"/></label>
             </fieldset>
             <p v-if="editableProfile"><small>同一目标的同类同项效果不能重叠。本队包含自身，对方全队包含对位球员。0% 发动率仅可保存草稿。</small></p>
-            <fieldset v-for="(e,i) in config.effects" :key="i" :disabled="busy"><legend>效果 {{ i+1 }}</legend>
+            <fieldset v-for="(e,i) in config.effects" :key="i" :disabled="busy || !can('skills.edit')"><legend>效果 {{ i+1 }}</legend>
               <label>范围<select v-model="e.scope"><option v-for="(n,k) in {self:'自身',allies:'本队',enemies:'对方全队',opponent:'对位球员'}" :key="k" :value="k" :disabled="k==='opponent'&&config.trigger==='pass'">{{ n }}</option></select></label>
               <label>类型<select :value="e.kind==='attribute'?'stat':e.kind" @change="e.kind=($event.target as HTMLSelectElement).value;e.stat=0;e.percent=e.kind==='stat'?5:e.kind==='shot_chance'?-5:0"><option v-for="(n,k) in {stat:'属性',shot_chance:'射门机会',stun:'眩晕',freeze:'静止',confuse:'困惑'}" :key="k" :value="k">{{ n }}</option></select></label>
               <label v-if="e.kind==='stat'||e.kind==='attribute'">属性<select data-effect-stat :value="e.kind==='attribute'?skillAttributes[e.stat]?.[0]:e.stat" @change="changeStat(e,$event)">
@@ -318,13 +320,13 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
               <label><input v-model="e.exclude_keeper" type="checkbox"/>排除门将</label>
               <button type="button" @click="config.effects.splice(i,1)">移除效果</button>
             </fieldset>
-            <button type="button" :disabled="busy||config.effects.length>=20" @click="config.effects.push({scope:'self',kind:'stat',stat:0,percent:5,seconds:300,exclude_keeper:false})">＋ 添加效果</button>
+            <button type="button" :disabled="busy||config.effects.length>=20" v-if="can('skills.edit')" @click="config.effects.push({scope:'self',kind:'stat',stat:0,percent:5,seconds:300,exclude_keeper:false})">＋ 添加效果</button>
             <div class="toolbar">
-              <button type="submit" :disabled="busy">{{selected.enabled?'保存配置':'保存草稿'}}</button>
+              <button v-if="can('skills.edit')" type="submit" :disabled="busy">{{selected.enabled?'保存配置':'保存草稿'}}</button>
               <button type="button" :disabled="busy" @click="submit('trial')">试用 100 场</button>
-              <button v-if="editableProfile" type="button" :disabled="busy" @click="submit('toggle')">{{selected.enabled?'停用实战':'启用实战'}}</button>
+              <button v-if="editableProfile && can('skills.edit')" type="button" :disabled="busy" @click="submit('toggle')">{{selected.enabled?'停用实战':'启用实战'}}</button>
               <button type="button" :disabled="busy" data-showcase @click="showcase=true">技能展示动画</button>
-              <button type="button" :disabled="busy" @click="submit('reset')">{{editableProfile?'恢复仅资料':'恢复默认'}}</button>
+              <button type="button" :disabled="busy" v-if="can('skills.edit')" @click="submit('reset')">{{editableProfile?'恢复仅资料':'恢复默认'}}</button>
             </div>
             <SkillShowcase v-if="showcase" :name="showcaseName" :config="config" :description="description" @close="showcase=false" />
           </form>

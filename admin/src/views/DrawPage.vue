@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref } from 'vue'
 import { request } from '../api'
 import { checkDraw, editDraw, percent, pools, type Draft, type DrawAdmin, type DrawConfig, type Pool } from '../draw'
@@ -10,7 +11,7 @@ const data = ref<DrawAdmin>()
 const drafts = ref<Partial<Record<Pool, Draft>>>({})
 const busy = ref(false), saving = ref(false), error = ref(''), notice = ref(''), search = ref('')
 const draft = computed(() => tab.value === 'orange' || tab.value === 'veteran' ? drafts.value[tab.value] : undefined)
-const writable = computed(() => data.value?.can_write === true)
+const writable = computed(() => can('draw.edit') && data.value?.can_write === true)
 const options = computed(() => draft.value ? data.value!.options[draft.value.pool] : [])
 const checked = computed(() => draft.value && checkDraw(draft.value, options.value))
 const selected = computed(() => new Set(draft.value?.version_ids))

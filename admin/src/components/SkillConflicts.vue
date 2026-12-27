@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref } from 'vue'
 import { request } from '../api'
 
@@ -14,6 +15,7 @@ function confirmLeave():boolean {
 }
 defineExpose({confirmLeave})
 async function sync(write=false){
+  if (write && !can('skills.edit')) return
   if(busy.value)return
   if(write){
     if(!saved.value || !dirty.value || !window.confirm(`保存冲突规则？\n穿透领域：${penetrate.value?'是':'否'}，免疫倒流：${immune.value?'是':'否'}，传球优先：${passFirst.value?'是':'否'}。仅影响新开赛的比赛。`))return
@@ -32,7 +34,7 @@ onMounted(()=>sync())
   <section aria-label="冲突规则">
     <h2>冲突规则 · 天外飞仙与传球</h2>
     <p>射门与传球规则互相独立，修改不影响普通射门和已开赛的比赛。</p>
-    <fieldset v-if="saved" :disabled="busy">
+    <fieldset v-if="saved" :disabled="busy || !can('skills.edit')">
       <legend>当前版本 {{saved.revision}} {{dirty?'· 未保存':''}}</legend>
       <div class="rule">
         <label><input type="checkbox" v-model="penetrate"/>穿透绝对领域</label>
@@ -51,7 +53,7 @@ onMounted(()=>sync())
         <button :disabled="passFirst" @click="passFirst=true">恢复默认</button>
       </div>
       <aside aria-live="polite"><b>试算：传球的两项免疫均已开启</b><br/>{{passFirst?'跳过抢断，防守方不消耗冷却。':'防守方可尝试技能直接断球，失败后不再判普通抢断。'}}</aside>
-      <button data-save-conflicts :disabled="!dirty" @click="sync(true)">保存冲突规则</button>
+      <button v-if="can('skills.edit')" data-save-conflicts :disabled="!dirty" @click="sync(true)">保存冲突规则</button>
     </fieldset>
     <button :disabled="busy" @click="sync()">重新读取</button>
     <span role="status">{{dirty&&!busy?'':message}}</span>

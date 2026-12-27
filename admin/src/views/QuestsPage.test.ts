@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
@@ -120,4 +121,16 @@ it('按玩家 ID 查询快照和四类日志，更换玩家清除旧结果', asy
   for (const label of ['已领取','任务领奖','邮件补发','附件领取','抽卡','#105','金币 × 1']) expect(view.text()).toContain(label)
   await input.setValue('18')
   expect(view.text()).not.toContain('#105')
+})
+
+it('只读仍能查看任务详情和抽卡配置，不可增删改', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '只读', root: false, permissions: ['quests.view'] }
+  const { view, click, fetch } = await open()
+  await click('查看')
+  expect(view.get('[name=name]').element.matches(':disabled')).toBe(true)
+  expect(view.text()).not.toContain('保存全部配置')
+  await click('新手抽卡')
+  expect(view.get('[name=pool]').element.matches(':disabled')).toBe(true)
+  expect(fetch).toHaveBeenCalledOnce()
 })

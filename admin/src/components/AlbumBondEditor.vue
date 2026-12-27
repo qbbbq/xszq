@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, ref } from 'vue'
 import { integer, qualityName } from '../exchange'
 import { positions, scopes, skillKinds, stats, versionName, type AlbumBond, type AlbumBonus, type AlbumSkill, type AlbumSource } from '../album'
@@ -73,7 +74,7 @@ const skillParams = [
       <label v-if="a.scope === 'country'">国籍<input v-model.trim="a.target" /></label>
       <template v-if="a.scope === 'version'">
         <label>版本 ID<input v-model.trim="a.target" name="target" inputmode="numeric" /></label>
-        <el-button @click="picking = a">搜索球员</el-button>
+        <el-button v-if="can('album.edit') && can('players.view')" @click="picking = a">搜索球员</el-button>
       </template>
       <label>固定值<input type="number" min="0" max="1000" v-model.number="a.fixed" /></label>
       <label>百分比（%）<input type="number" min="0" max="100" v-model.number="a.percent" /></label>
@@ -94,5 +95,5 @@ const skillParams = [
     <AlbumRewards :rewards="tier.rewards" :sources="sources" :items="items" />
   </details>
   <el-button plain @click="addTier">添加档位</el-button>
-  <NationPicker v-if="picking" title="选择属性目标版本" @choose="picking.target = String($event.id); picking = undefined" @close="picking = undefined" />
+  <NationPicker v-if="picking && can('album.edit') && can('players.view')" title="选择属性目标版本" @choose="picking.target = String($event.id); picking = undefined" @close="picking = undefined" />
 </template>

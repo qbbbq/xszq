@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getItemPermissions, request } from '../api'
@@ -9,6 +10,8 @@ import ExchangeProduct from '../components/ExchangeProduct.vue'
 import ExchangeDaily from '../components/ExchangeDaily.vue'
 import AttributeDetails from '../components/AttributeDetails.vue'
 
+import EquipmentEditor from '../components/EquipmentEditor.vue'
+const equipmentOpen = ref(false)
 const props = defineProps<{ items?: boolean }>()
 const tabs = { shop: '常驻商品', daily: '每日精选', rules: '交易规则', listings: '玩家挂单', history: '交易流水' }
 const tab = ref<keyof typeof tabs>('shop')
@@ -129,15 +132,22 @@ async function changeTab(next: keyof typeof tabs) {
   total.value = 0
   await load()
 }
+function allowed(action: Action) {
+  if (action === 'grant') return can('items.grant')
+  if (action === 'item-permissions') return can('items.edit')
+  return can(action === 'cancel' ? 'exchange.cancel' : 'exchange.edit')
+}
 async function submit(action: Action, body: unknown, warning?: string) {
+  if (!allowed(action)) return
   if (locked.value || loading.value || confirming || !alive) return
   if (warning && !(await confirm(warning))) return
+  if (!alive || !allowed(action)) return
   // 超时后只能原键重放已确认的快照，不能从当前表单重组请求。
   pending.value = { action, body: JSON.parse(JSON.stringify(body)), key: createIdempotencyKey() }
   await send()
 }
 async function send() {
-  if (!pending.value || busy.value) return
+  if (!pending.value || busy.value || !allowed(pending.value.action)) return
   const { action, body, key } = pending.value
   busy.value = true
   error.value = ''
@@ -191,14 +201,17 @@ function grant() {
 
 <template>
   <main class="page-content exchange">
-    <div class="page-heading"><div><h1>{{ items ? '道具管理' : '交易所管理' }}</h1><p>{{ items ? '玩家交易权限全服生效，不影响商城、发放、持有或使用。按玩家 ID 查询余额后可发放。' : '管理系统商城与玩家交易，所有价格均以点券计。' }}</p></div></div>
+    <div class="page-heading"><div><h1>{{ items ? '道具管理' : '交易所管理' }}</h1><p>{{ items ? '玩家交易权限全服生效，不影响商城、发放、持有或使用。按玩家 ID 查询余额后可发放。' : '管理系统商城与玩家交易，所有价格均以点券计。' }}</p></div>
+      <el-button v-if="items && can('items.view')" @click="equipmentOpen=true">装备属性</el-button>
+    </div>
+    <el-dialog v-if="items && can('items.view')" v-model="equipmentOpen" title="装备属性" width="min(780px,96vw)" destroy-on-close :close-on-click-modal="false"><EquipmentEditor /></el-dialog>
     <div v-if="!items" class="wallet-choice-group tabs">
       <button v-for="(label,k) in tabs" :key="k" class="wallet-choice" :class="{active: tab === k}" :disabled="loading || locked" @click="changeTab(k)">{{ label }}</button>
     </div>
     <el-alert v-if="loadError" type="error" :closable="false" :title="loadError"><el-button text @click="load(page)">重新加载</el-button></el-alert>
     <div v-if="error" class="feedback">
       <el-alert type="error" :title="error" :closable="false" />
-      <template v-if="pending"><p>结果尚未确认，请勿重复创建操作。</p><el-button type="primary" @click="send">重试原请求</el-button></template>
+      <template v-if="pending && allowed(pending.action)"><p>结果尚未确认，请勿重复创建操作。</p><el-button type="primary" @click="send">重试原请求</el-button></template>
     </div>
     <fieldset :disabled="locked || loading" :inert="locked || loading" :aria-busy="busy || loading">
       <template v-if="items">
@@ -206,14 +219,14 @@ function grant() {
           <label>玩家 ID<input v-model.number="ownerInput" type="number" name="owner_id" min="1"></label><el-button type="primary" native-type="submit">查询</el-button>
           <el-button v-if="owner" @click="owner = undefined; error = ''; load()">返回全服交易权限</el-button>
         </form>
-        <section v-if="owner && !loadError && !loading" class="panel editor fields">
+        <section v-if="can('items.grant') && owner && !loadError && !loading" class="panel editor fields">
           <label>发放给玩家 #{{ owner }}<select v-model="item" name="item"><option v-for="p in itemRows" :key="p.item" :value="p.item">{{ p.name }}</option></select></label>
           <label>发放数量<input v-model.number="quantity" name="quantity" type="number" min="1" :max="maxStock"></label>
           <el-button type="primary" :disabled="ownerInput !== owner" @click="grant">确认发放</el-button>
         </section>
       </template>
       <template v-else-if="paged">
-        <ExchangeProduct v-if="product" :product="product" @close="product = undefined; error = ''" @save="submit('product', $event)" />
+        <ExchangeProduct v-if="product && can('exchange.edit')" :product="product" @close="product = undefined; error = ''" @save="submit('product', $event)" />
         <form v-else class="panel editor fields" @submit.prevent="search">
           <label>商品名称<input v-model="filters.name" placeholder="输入名称"></label>
           <label>类型<select v-model="filters.kind"><option value="">全部</option><option v-for="(v,k) in kinds" :key="k" :value="k">{{ v }}</option></select></label>
@@ -236,8 +249,8 @@ function grant() {
       </template>
       <section v-else-if="tab === 'rules' && rules" class="panel editor">
         <h2>玩家交易规则</h2><p class="muted">100 基点 = 1%。已有挂单的费率和到期时间不变。</p>
-        <div class="fields"><label v-for="([label,min,max],k) in ruleFields" :key="k">{{ label }}<input v-model.number="rules[k]" type="number" :name="k" :min="min" :max="max"></label></div>
-        <el-button type="primary" @click="saveRules">保存规则</el-button>
+        <div class="fields"><label v-for="([label,min,max],k) in ruleFields" :key="k">{{ label }}<input :disabled="!can('exchange.edit')" v-model.number="rules[k]" type="number" :name="k" :min="min" :max="max"></label></div>
+        <el-button v-if="can('exchange.edit')" type="primary" @click="saveRules">保存规则</el-button>
       </section>
       <ExchangeDaily v-else-if="tab === 'daily' && tiers.length" v-model="tiers" @save="saveDaily" @refresh="submit('refresh', {}, '按已保存配置立即换批？未保存的修改不会生效，旧批商品将立即失效。')" />
       <p v-else class="muted">{{ empty }}</p>
@@ -245,7 +258,7 @@ function grant() {
         <div class="table-heading">
           <h2>{{ items ? (owner ? `玩家 #${owner} 的道具` : '全服交易权限') : tabs[tab] }}</h2>
           <el-button v-if="items" text @click="load()">刷新</el-button>
-          <div v-if="paged"><el-button text @click="load(page)">刷新</el-button><el-button v-if="tab === 'shop'" type="primary" @click="error = ''; product = { kind: 'item', stock: 1, unit_price: 1, enabled: true, quote_version: 0, stock_version: 0 }">新增商品</el-button></div>
+          <div v-if="paged"><el-button text @click="load(page)">刷新</el-button><el-button v-if="tab === 'shop' && can('exchange.edit')" type="primary" @click="error = ''; product = { kind: 'item', stock: 1, unit_price: 1, enabled: true, quote_version: 0, stock_version: 0 }">新增商品</el-button></div>
         </div>
         <div class="table-wrap">
           <el-table :key="owner ?? tab" :data="items ? itemRows : rows" :empty-text="empty">
@@ -259,7 +272,7 @@ function grant() {
                 <el-table-column label="锁定"><template #default="{row}">{{ row.locked ? '已锁定' : '未锁定' }}</template></el-table-column>
               </template>
               <el-table-column v-else label="全服操作" fixed="right" width="130"><template #default="{row}">
-                <el-button link :type="row.tradable ? 'danger' : 'primary'" @click="togglePermission(row)">{{ row.tradable ? '关闭交易' : '开启交易' }}</el-button>
+                <el-button v-if="can('items.edit')" link :type="row.tradable ? 'danger' : 'primary'" @click="togglePermission(row)">{{ row.tradable ? '关闭交易' : '开启交易' }}</el-button>
               </template></el-table-column>
             </template>
             <template v-else>
@@ -275,8 +288,8 @@ function grant() {
                 <el-table-column label="状态" width="110"><template #default="{row}">{{ row.enabled ? '已上架' : '已下架' }}</template></el-table-column>
                 <el-table-column label="操作" fixed="right" width="170"><template #default="{row}">
                   <span v-if="row.kind === 'item' && !currentItem(row.item)" class="muted">旧报价（只读）</span>
-                  <el-button v-else link type="primary" @click="error = ''; product = { ...row }">编辑</el-button>
-                  <el-button v-if="row.kind === 'card' && !row.enabled" link type="primary" @click="error = ''; product = { ...row, id: undefined, quote_version: 0, stock_version: 0 }">调整等级</el-button>
+                  <el-button v-else-if="can('exchange.edit')" link type="primary" @click="error = ''; product = { ...row }">编辑</el-button>
+                  <el-button v-if="can('exchange.edit') && row.kind === 'card' && !row.enabled" link type="primary" @click="error = ''; product = { ...row, id: undefined, quote_version: 0, stock_version: 0 }">调整等级</el-button>
                 </template></el-table-column>
               </template>
               <template v-else>
@@ -286,7 +299,7 @@ function grant() {
                   <el-table-column prop="remaining" label="余量" min-width="100"/>
                   <el-table-column label="状态" width="130"><template #default="{row}">{{ statuses[row.status as keyof typeof statuses] }}</template></el-table-column>
                   <el-table-column label="到期时间" width="190"><template #default="{row}">{{ formatWalletTime(row.expires_at) }}</template></el-table-column>
-                  <el-table-column label="操作" fixed="right" width="120"><template #default="{row}"><el-button v-if="row.status === 'active'" link type="danger" @click="submit('cancel', { listing_id: row.id }, `强制下架玩家 #${row.seller_id} 的挂单 #${row.id}（${row.name}）并释放余量？`)">强制下架</el-button></template></el-table-column>
+                  <el-table-column label="操作" fixed="right" width="120"><template #default="{row}"><el-button v-if="can('exchange.cancel') && row.status === 'active'" link type="danger" @click="submit('cancel', { listing_id: row.id }, `强制下架玩家 #${row.seller_id} 的挂单 #${row.id}（${row.name}）并释放余量？`)">强制下架</el-button></template></el-table-column>
                 </template>
                 <template v-else>
                   <el-table-column prop="buyer_id" label="买家 ID" width="110"/><el-table-column prop="listing_id" label="挂单/商品 ID" width="145"/>

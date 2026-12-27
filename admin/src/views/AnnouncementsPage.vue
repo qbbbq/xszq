@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { request } from '../api'
@@ -25,7 +26,7 @@ onBeforeUnmount(deactivate)
 const trimSpace = (text: string) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')
 
 async function publish() {
-  if (!active || busy.value) return
+  if (!active || busy.value || !can('announcements.edit')) return
   const input = { title: trimSpace(title.value), body: trimSpace(body.value) }
   for (const [label, text, limit] of [['标题', input.title, 100], ['正文', input.body, 2000]] as const) {
     if (!text || [...text].length > limit || /\p{Surrogate}/u.test(text)) {
@@ -41,7 +42,7 @@ async function publish() {
         type: 'warning', confirmButtonText: '确认发布', cancelButtonText: '继续编辑',
       })
     } catch { return }
-    if (current !== activation) return
+    if (current !== activation || !can('announcements.edit')) return
 
     error.value = ''
     if (attempt?.title !== input.title || attempt.body !== input.body) {
@@ -66,7 +67,8 @@ async function publish() {
 <template>
   <main class="page-content">
     <div class="page-heading"><div><h1>公告发布</h1><p>{{ audience }}</p></div></div>
-    <form class="panel filter-panel" autocomplete="off" @submit.prevent="publish">
+    <p v-if="!can('announcements.edit')" class="page-notice">当前账号仅可查看发布范围，没有发布公告的权限。</p>
+    <form v-else class="panel filter-panel" autocomplete="off" @submit.prevent="publish">
       <div class="filter-field">
         <label for="announcement-title">公告标题</label>
         <el-input id="announcement-title" v-model="title" :disabled="busy" placeholder="请输入标题，最多 100 个字符" />

@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElSelect } from 'element-plus'
@@ -173,4 +174,17 @@ describe('球员编辑弹窗', () => {
     expect(view().text()).toContain('详情加载失败')
     expect(view().get('[data-test="save-player"]').attributes('disabled')).toBeDefined()
   })
+})
+
+it('可编辑资料但没有头像权限时保留原头像，不发送头像变更指令', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '编辑', root: false, permissions: ['players.view', 'players.edit'] }
+  open()
+  await flushPromises()
+  expect(view().find('[data-test="pick-portrait"]').exists()).toBe(false)
+  expect(view().get<HTMLInputElement>('#player-portrait-file').element.readOnly).toBe(true)
+  await view().get('[data-test="save-player"]').trigger('click')
+  await flushPromises()
+  expect(updatePlayer).toHaveBeenCalledWith(9001, expect.objectContaining({ portrait_file: 'test.png', portrait_default: true }))
+  expect(vi.mocked(updatePlayer).mock.calls[0]![1]).not.toHaveProperty('portrait_change')
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { request } from '../api'
 
@@ -24,7 +25,7 @@ const busy = ref(false)
 const stale = ref(false)
 const error = ref('')
 const saved = ref(false)
-const locked = computed(() => busy.value || stale.value)
+const locked = computed(() => busy.value || stale.value || !can('starter.edit'))
 
 function catalog(options: Options) {
   return {
@@ -87,6 +88,7 @@ function beforeUnload(event: BeforeUnloadEvent) {
   if (dirty.value) { event.preventDefault(); event.returnValue = true }
 }
 async function sync(save = false) {
+  if (save && !can('starter.edit')) return
   if (busy.value) return
   const draft = kit.value
   if (save) {
@@ -125,7 +127,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       </div>
       <div class="actions">
         <el-button :disabled="busy" @click="sync()">{{ busy && !kit ? '加载中…' : '重新加载' }}</el-button>
-        <el-button type="primary" :disabled="locked || !dirty || !!invalid" @click="sync(true)">保存配置</el-button>
+        <el-button type="primary" :disabled="locked || !dirty || !!invalid" v-if="can('starter.edit')" @click="sync(true)">保存配置</el-button>
       </div>
     </div>
     <el-alert v-if="stale" type="warning" title="版本冲突，当前修改已保留。请先记录修改，再重新加载最新配置。" :closable="false" />
@@ -138,16 +140,16 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       <section v-for="(name, group) in groups" :key="group" class="panel" :aria-label="name">
         <div class="line">
           <h2>{{ name }} <small>{{ kit[group].length }} 项</small></h2>
-          <el-select-v2 v-model="selected[group]" :options="choices[group]" filterable clearable :disabled="locked"
+          <el-select-v2 v-if="can('starter.edit')" v-model="selected[group]" :options="choices[group]" filterable clearable :disabled="locked"
             :placeholder="group === 'cards' ? '搜索球员名或版本编号' : `搜索${name}`" />
-          <el-button :disabled="locked || selected[group] == null" @click="add(group)">添加{{ name }}</el-button>
+          <el-button :disabled="locked || selected[group] == null" v-if="can('starter.edit')" @click="add(group)">添加{{ name }}</el-button>
         </div>
         <p v-if="!kit[group].length" class="page-notice">不发放{{ name }}</p>
         <div v-for="(row, i) in kit[group]" :key="i" class="line entry">
           <span>{{ rowLabel(group, row) }}</span>
           <label v-if="'level' in row">等级 <el-input v-model.number="row.level" type="number" name="level" :min="group === 'gear' ? 0 : 1" max="9" :disabled="locked" /></label>
           <label>数量 <el-input v-model.number="row.quantity" type="number" name="quantity" min="1" :max="group === 'items' ? 9999 : 999" :disabled="locked" /></label>
-          <el-button link type="danger" :disabled="locked" @click="kit[group].splice(i, 1)">删除</el-button>
+          <el-button link type="danger" :disabled="locked" v-if="can('starter.edit')" @click="kit[group].splice(i, 1)">删除</el-button>
         </div>
       </section>
     </template>

@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElMessage, ElMessageBox, ElPagination, type MessageBoxData } from 'element-plus'
@@ -187,4 +188,28 @@ it('查询道具、九种可选，发放超时原键重试，成功后重新查�
   await click('重试原请求')
   expect(posts()[0]).toEqual({ url: '/admin/api/exchange/grant', body: { owner_id: 8, item: 109, quantity: 3 }, key: expect.stringMatching(/.+/) })
   expect(posts()[1]).toEqual(posts()[0]); expect(http.mock.calls.at(-1)![0]).toBe('/admin/api/exchange/items/8')
+})
+
+it('道具发放不附带交易权限编辑，查询仍可用', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '发放', root: false, permissions: ['items.view', 'items.grant'] }
+  const page = await open(true)
+  expect(page.text()).not.toContain('关闭交易')
+  expect(page.text()).toContain('装备属性')
+  await set('owner_id', '8'); await click('查询')
+  expect(page.text()).toContain('确认发放')
+  identity.value = { username: '发放', root: false, permissions: ['items.view', 'items.edit'] }
+  await flushPromises()
+  expect(page.text()).not.toContain('确认发放')
+  expect(posts()).toHaveLength(0)
+})
+
+it('有强制下架权不等于可编辑商品', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '审核', root: false, permissions: ['exchange.view', 'exchange.cancel'] }
+  const page = await open()
+  expect(page.text()).not.toContain('新增商品')
+  await click('玩家挂单')
+  expect(page.text()).toContain('强制下架')
+  expect(posts()).toHaveLength(0)
 })

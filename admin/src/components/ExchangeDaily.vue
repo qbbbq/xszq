@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { maxPrice, maxStock, qualityName, type Tier } from '../exchange'
 const tiers = defineModel<Tier[]>({ required: true })
 defineEmits<{ save: []; refresh: [] }>()
@@ -8,7 +9,7 @@ defineEmits<{ save: []; refresh: [] }>()
   <section class="panel editor">
     <h2>每日精选 <span class="count-badge">计划 {{ tiers.reduce((n,t) => n + Number(t.count), 0) }} 件</span></h2>
     <p class="muted">北京时间零点换批，保存后下批生效。权重按同档占比分配，倍率 100 表示原价，售价向下取整。</p>
-    <section v-for="t in tiers" :key="t.quality" class="tier">
+    <section v-for="t in tiers" :key="t.quality" class="tier" :inert="!can('exchange.edit')">
       <div class="fields">
         <h3>{{ qualityName(t.quality) || '装备' }}</h3>
         <label>数量（0 至 100）<input v-model.number="t.count" type="number" min="0" max="100"></label>
@@ -26,7 +27,7 @@ defineEmits<{ save: []; refresh: [] }>()
         </table>
       </div>
     </section>
-    <el-button type="primary" @click="$emit('save')">保存配置</el-button><el-button @click="$emit('refresh')">手动刷新</el-button>
+    <el-button v-if="can('exchange.edit')" type="primary" @click="$emit('save')">保存配置</el-button><el-button v-if="can('exchange.edit')" @click="$emit('refresh')">手动刷新</el-button>
   </section>
 </template>
 

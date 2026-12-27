@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { onMounted, ref } from 'vue'
 import { request } from '../api'
 
@@ -25,6 +26,7 @@ function validate(rule: Rules) {
 }
 
 async function sync(method: 'GET' | 'PUT') {
+  if (method === 'PUT' && !can('bench.edit')) return
   if (busy.value) return
   saved.value = false
   error.value = ''
@@ -57,7 +59,7 @@ onMounted(() => sync('GET'))
         <div v-for="(label, key) in fields" :key="key" class="filter-field">
           <label :for="`bench-${key}`">{{ label }}</label>
           <el-input :id="`bench-${key}`" v-model.number="rules[key]" :name="key" type="number" min="1"
-            :max="key === 'price' ? 100000000 : 1000" :disabled="busy || stale" @input="saved = false; error = ''" />
+            :max="key === 'price' ? 100000000 : 1000" :disabled="busy || stale || !can('bench.edit')" @input="saved = false; error = ''" />
         </div>
         <p class="page-notice">版本 {{ rules.revision }} · 席位数量为 1 至 1000。剩余席位不足一次扩充时，玩家无法购买。</p>
       </template>
@@ -65,7 +67,7 @@ onMounted(() => sync('GET'))
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
       <el-alert v-else-if="saved" type="success" title="替补席规则已保存" :closable="false" />
       <div class="actions">
-        <el-button v-if="rules" native-type="submit" type="primary" :disabled="busy || stale">保存规则</el-button>
+        <el-button v-if="rules && can('bench.edit')" native-type="submit" type="primary" :disabled="busy || stale">保存规则</el-button>
         <el-button :disabled="busy" @click="sync('GET')">{{ busy && !rules ? '加载中…' : '重新加载' }}</el-button>
       </div>
     </form>

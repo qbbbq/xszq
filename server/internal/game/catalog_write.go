@@ -144,6 +144,11 @@ func (s *Service) UpdateCatalogPlayer(id uint64, input PlayerFields) (CatalogPla
 		if err != nil {
 			return err
 		}
+		if fields.KeepPortrait {
+			fields.PortraitFile = v.PortraitFile
+			fields.PortraitDefault = v.PortraitDefault
+			fields.PortraitChange = nil
+		}
 		// Check the snapshot under the same lock as the profile and portrait update.
 		if change := fields.PortraitChange; change != nil {
 			if change.Previous != v.PortraitFile || (change.PreviousDefault != nil && *change.PreviousDefault != v.PortraitDefault) {

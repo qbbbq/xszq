@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { createPlayer, getPlayer, updatePlayer } from '../api'
 import type { PlayerCreate, PlayerRecord, PositionOption } from '../types'
@@ -97,6 +98,8 @@ onBeforeUnmount(() => { epoch++ })
 
 function close() { if (!saving.value) emit('update:modelValue', false) }
 async function save() {
+  if (!can(props.playerId === null ? 'players.create' : 'players.edit')) return
+  if (!can('players.portrait')) resetPortrait()
   if (saving.value || pickingPortrait.value || !loaded.value || !props.modelValue) return
   const record = original.value
   if (!form.value.portrait_change && /^sync_/i.test(form.value.portrait_file) && form.value.portrait_file !== record?.portrait_file) {
@@ -116,7 +119,7 @@ async function save() {
     if (id === null) await createPlayer(form.value)
     else {
       const payload = toUpdatePayload(form.value)
-      if (!syncedPortrait.value) payload.portrait_change = portraitChange(record)
+      if (can('players.portrait') && !syncedPortrait.value) payload.portrait_change = portraitChange(record)
       await updatePlayer(id, payload)
     }
     if (current !== epoch) return
@@ -185,20 +188,20 @@ async function save() {
             <el-input id="player-birthday-note" v-model="form.birthday_note" placeholder="例如：仅提供出生年份" />
           </el-form-item>
           <el-form-item label="头像文件名" for="player-portrait-file">
-            <el-input id="player-portrait-file" v-model="form.portrait_file" :readonly="syncedPortrait" placeholder="旧版内置头像文件名（可留空）" />
+            <el-input id="player-portrait-file" v-model="form.portrait_file" :readonly="syncedPortrait || !can('players.portrait')" placeholder="旧版内置头像文件名（可留空）" />
           </el-form-item>
           <el-form-item label="头像标记" for="player-portrait-default">
             <span v-if="syncedPortrait">{{ portraitPair ? (form.portrait_file === portraitPair.card ? 'B 球星卡绘版' : 'A 原片') : '已同步' }}{{ form.portrait_change ? ' · 待保存资料' : '' }}</span>
-            <el-checkbox v-else id="player-portrait-default" v-model="form.portrait_default">标记为默认头像</el-checkbox>
+            <el-checkbox v-else :disabled="!can('players.portrait')" id="player-portrait-default" v-model="form.portrait_default">标记为默认头像</el-checkbox>
           </el-form-item>
         </div>
         <el-form-item>
           <el-space wrap>
             <NationFace :player="form" thumbnail />
             <template v-if="original && form.portrait_change">当前头像：<NationFace :player="original" thumbnail /></template>
-            <el-button data-test="pick-portrait" :disabled="!Number.isSafeInteger(form.id) || form.id < 1" @click="pickingPortrait = true">{{ portraitPair ? '切换或更换头像' : '上传 / 制作头像' }}</el-button>
-            <el-button v-if="form.portrait_change" link @click="resetPortrait">撤销选择</el-button>
-            <span class="field-hint">{{ !form.id ? '请先填写版本编号' : '保存资料后，所选头像随游戏同步生效。' }}</span>
+            <el-button v-if="can('players.portrait')" data-test="pick-portrait" :disabled="!Number.isSafeInteger(form.id) || form.id < 1" @click="pickingPortrait = true">{{ portraitPair ? '切换或更换头像' : '上传 / 制作头像' }}</el-button>
+            <el-button v-if="form.portrait_change && can('players.portrait')" link @click="resetPortrait">撤销选择</el-button>
+            <span v-if="can('players.portrait')" class="field-hint">{{ !form.id ? '请先填写版本编号' : '保存资料后，所选头像随游戏同步生效。' }}</span>
           </el-space>
         </el-form-item>
         <el-form-item label="球员简介" for="player-bio">
@@ -232,7 +235,7 @@ async function save() {
     </div>
     <template #footer><el-button :disabled="saving" @click="close">取消</el-button><el-button type="primary" :loading="saving" :disabled="loading || !loaded || positions.length === 0" data-test="save-player" @click="save">保存资料</el-button></template>
   </el-dialog>
-  <PortraitPicker v-if="pickingPortrait" :version-id="form.id" :name="form.name" :country="form.country"
+  <PortraitPicker v-if="pickingPortrait && can('players.portrait')" :version-id="form.id" :name="form.name" :country="form.country"
     :file="form.portrait_file" :pair="portraitPair" :rating="form.rating" :position="form.positions[0]" :quality="form.quality"
     @saved="choosePortrait" @close="pickingPortrait = false" />
 </template>

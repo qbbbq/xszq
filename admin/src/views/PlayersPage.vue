@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import NationFace from '../components/NationFace.vue'
 import PortraitPicker from '../components/PortraitPicker.vue'
 import type { PortraitPair } from '../types'
@@ -20,6 +21,7 @@ const equipmentOpen = ref(false)
 const reportOpen = ref(false)
 const hiddenPlayer = ref<{ id: number; name: string }>()
 async function growth(row: PlayerRecord) {
+  if (!can('players.edit')) return
   const path = `/players/${row.id}/growth`
   try {
     const { factor } = await request<{factor:number}>(path)
@@ -27,6 +29,7 @@ async function growth(row: PlayerRecord) {
       inputValue:(factor/100).toFixed(2), inputValidator:v=> /^\d(\.\d{1,2})?$/.test(v) && +v>0 && +v<=5 || '请输入 0.01～5.00，最多两位小数',
       confirmButtonText:'保存',cancelButtonText:'取消'
     })
+    if (!can('players.edit')) return
     await request(path,'PUT',{factor:Math.round(Number(value)*100)})
     ElMessage.success('成长系数已保存')
   } catch (e) { if (e instanceof Error) ElMessage.error(e.message) }
@@ -57,6 +60,7 @@ const filtered = computed(() => !!(query.value.keyword || query.value.quality ||
 const {results,search:matchPhotos}=usePortraitReview()
 const portraitRow=ref<PlayerRecord>(), batch=ref<PlayerRecord[]>([])
 async function reviewMissing(){
+  if (!can('players.portrait')) return
   loading.value=true
   try {
     const data=await listPlayers({...query.value,page:1,page_size:50,missing_portrait:1})
@@ -68,6 +72,7 @@ async function reviewMissing(){
   }catch(e){ElMessage.error((e as Error).message)}finally{loading.value=false}
 }
 async function bindPortrait(row:PlayerRecord,file:string,pair?:PortraitPair){
+  if (!can('players.portrait')) throw new Error('没有修改头像的权限')
   await request(`/players/${row.id}/portrait`,'PUT',{file,previous:row.portrait_file,
     pair_id:pair?.id ?? '',previous_pair_id:row.portrait_pair?.id ?? '',previous_default:row.portrait_default})
 }
@@ -145,6 +150,7 @@ async function remove(row: PlayerRecord) {
   if (!alive) return
   deleting.value = row.id
   try {
+    if (!can('players.delete')) return
     await deletePlayer(row.id)
     if (!alive) return
     const page = Math.max(1, Math.min(query.value.page, Math.ceil(Math.max(0, total.value - 1) / query.value.page_size)))
@@ -161,22 +167,22 @@ onBeforeUnmount(() => { alive = false; requestId++ })
   <main class="page-content">
     <div class="page-heading"><div><h1>球员信息</h1><p>统一管理初始 926 个球员版本和后台新增版本。</p></div>
       <el-space wrap>
-        <el-button :disabled="loading" title="按当前查询条件向外部图库查询球员姓名或编号，最多 50 人" @click="reviewMissing">批量补全头像（联网）</el-button>
+        <el-button v-if="can('players.portrait')" :disabled="loading" title="按当前查询条件向外部图库查询球员姓名或编号，最多 50 人" @click="reviewMissing">批量补全头像（联网）</el-button>
         <el-button @click="reportOpen = true">导入预览</el-button>
-        <el-button @click="equipmentOpen = true">装备属性</el-button>
-        <el-button type="primary" :disabled="positions.length === 0 || !nextId" data-test="add-player" @click="edit(null)"><span class="button-plus" aria-hidden="true">＋</span>新增球员</el-button>
+        <el-button v-if="can('items.view')" @click="equipmentOpen = true">装备属性</el-button>
+        <el-button type="primary" :disabled="positions.length === 0 || !nextId" v-if="can('players.create')" data-test="add-player" @click="edit(null)"><span class="button-plus" aria-hidden="true">＋</span>新增球员</el-button>
       </el-space>
     </div>
-    <el-dialog v-model="equipmentOpen" title="装备属性" width="min(780px,96vw)" destroy-on-close :close-on-click-modal="false"><EquipmentEditor /></el-dialog>
+    <el-dialog v-if="can('items.view')" v-model="equipmentOpen" title="装备属性" width="min(780px,96vw)" destroy-on-close :close-on-click-modal="false"><EquipmentEditor /></el-dialog>
     <el-dialog v-model="reportOpen" title="属性导入预览" width="min(780px,96vw)" destroy-on-close><AttributeReport /></el-dialog>
     <el-alert v-if="positionsError" :title="positionsError" type="error" :closable="false" class="form-error" show-icon><el-button text type="primary" @click="loadPositions">重新加载位置字典</el-button></el-alert>
     <el-alert v-if="countriesError" :title="countriesError" type="error" :closable="false" class="form-error" show-icon><el-button text type="primary" @click="loadCountries">重新加载国籍、俱乐部与编号</el-button></el-alert>
-    <PortraitPicker v-if="portraitRow" :key="portraitRow.id" :version-id="portraitRow.id" :name="portraitRow.name" :country="portraitRow.country"
+    <PortraitPicker v-if="portraitRow && can('players.portrait')" :key="portraitRow.id" :version-id="portraitRow.id" :name="portraitRow.name" :country="portraitRow.country"
       :file="portraitRow.portrait_file" :pair="portraitRow.portrait_pair" :rating="portraitRow.rating" :position="portraitRow.positions[0]" :quality="portraitRow.quality"
       :confirm-replace="confirmPortrait" :bind="replacePortrait" @saved="portraitRow=undefined" @close="portraitRow=undefined;latestPortrait && reload()">
       <template #conflict><div v-if="latestPortrait">当前头像：<NationFace :player="latestPortrait" thumbnail /> {{latestPortrait.name}}（#{{latestPortrait.id}}）</div></template>
     </PortraitPicker>
-    <PortraitReview v-if="batch.length" :rows="batch" :results="results" :save="bindPortrait" @close="batch=[];matchPhotos([]);reload()" />
+    <PortraitReview v-if="batch.length && can('players.portrait')" :rows="batch" :results="results" :save="bindPortrait" @close="batch=[];matchPhotos([]);reload()" />
     <section class="panel filter-panel" aria-label="球员查询">
       <form class="filter-row" @submit.prevent="search">
         <div class="filter-field search-field"><label for="filter-keyword">球员搜索</label><el-input id="filter-keyword" v-model="filters.keyword" placeholder="搜索球员姓名 / 版本代码" clearable :maxlength="64"><template #prefix><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.6"/><path d="m16 16 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></template></el-input></div>
@@ -193,7 +199,7 @@ onBeforeUnmount(() => { alive = false; requestId++ })
       <div v-loading="loading" class="table-wrap">
         <el-table :data="rows" row-key="id" :empty-text="loading ? '正在加载球员资料…' : error ? '加载失败，请点击刷新重试' : filtered ? '没有匹配的球员，请调整筛选条件' : '暂无球员，点击右上角新增'" style="width:100%">
           <el-table-column prop="id" label="版本编号" width="90"><template #default="{ row }"><span class="mono">#{{ row.id }}</span></template></el-table-column>
-          <el-table-column label="球员" min-width="174"><template #default="{ row }"><div class="player-name-cell"><button type="button" class="portrait-button" :aria-label="`设置${row.name}头像`" title="选择或上传头像" @click="latestPortrait=undefined;portraitRow=row"><NationFace :player="row" thumbnail /></button><div><strong>{{ row.name }}</strong><small>{{ row.code }}</small></div></div></template></el-table-column>
+          <el-table-column label="球员" min-width="174"><template #default="{ row }"><div class="player-name-cell"><button v-if="can('players.portrait')" type="button" class="portrait-button" :aria-label="`设置${row.name}头像`" title="选择或上传头像" @click="latestPortrait=undefined;portraitRow=row"><NationFace :player="row" thumbnail /></button><NationFace v-else :player="row" thumbnail /><div><strong>{{ row.name }}</strong><small>{{ row.code }}</small></div></div></template></el-table-column>
           <el-table-column prop="player_id" label="球员编号" width="86"><template #default="{ row }"><span class="mono">{{ row.player_id }}</span></template></el-table-column>
           <el-table-column label="品质" width="90"><template #default="{ row }"><span class="quality-badge" :style="{ color: quality(row.quality)?.color }">{{ quality(row.quality)?.label }}</span></template></el-table-column>
           <el-table-column label="球员类型" width="96"><template #default="{ row }">{{ playerTypes[playerTypeByQuality[row.quality]] }}</template></el-table-column>
@@ -209,13 +215,13 @@ onBeforeUnmount(() => { alive = false; requestId++ })
           <el-table-column label="源 ID（只读）" min-width="170" show-overflow-tooltip><template #default="{ row }">{{ row.source_id || '无' }}</template></el-table-column>
           <el-table-column prop="country" label="国籍" width="92" />
           <el-table-column prop="club" label="俱乐部" min-width="120" show-overflow-tooltip />
-          <el-table-column label="操作" width="240" fixed="right"><template #default="{ row }"><el-button link type="primary" :data-test="`edit-${row.id}`" @click="edit(row.id)">编辑</el-button><el-button link type="primary" @click="hiddenPlayer = row">抵抗率</el-button><el-button v-if="[5,6,8].includes(row.quality)" link type="primary" @click="growth(row)">成长</el-button><el-tooltip :disabled="row.deletable" :content="row.delete_reason" placement="top"><span :title="row.delete_reason"><el-button link type="danger" :disabled="!row.deletable || deleting !== null" :loading="deleting === row.id" :data-test="`delete-${row.id}`" @click="remove(row)">删除</el-button></span></el-tooltip></template></el-table-column>
+          <el-table-column label="操作" width="240" fixed="right"><template #default="{ row }"><el-button link type="primary" v-if="can('players.edit')" :data-test="`edit-${row.id}`" @click="edit(row.id)">编辑</el-button><el-button link type="primary" @click="hiddenPlayer = row">抵抗率</el-button><el-button v-if="can('players.edit') && [5,6,8].includes(row.quality)" link type="primary" @click="growth(row)">成长</el-button><el-tooltip v-if="can('players.delete')" :disabled="row.deletable" :content="row.delete_reason" placement="top"><span :title="row.delete_reason"><el-button link type="danger" :disabled="!row.deletable || deleting !== null" :loading="deleting === row.id" :data-test="`delete-${row.id}`" @click="remove(row)">删除</el-button></span></el-tooltip></template></el-table-column>
         </el-table>
       </div>
       <div class="table-pagination"><span>共 {{ total }} 条{{ filtered ? '匹配' : '球员版本' }}资料</span><el-pagination background :current-page="query.page" :page-size="query.page_size" :total="total" :page-sizes="[10, 20, 50]" layout="sizes, prev, pager, next" @current-change="changePage" @size-change="changeSize" /></div>
     </section>
     <p class="page-notice"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor"/><path d="M10 9v5m0-8v1" stroke="currentColor" stroke-linecap="round"/></svg>修改公共资料不会增减玩家资产。已被球员、卡片、发放记录或初始化和发卡配置引用的版本不能删除。</p>
-    <PlayerEditor v-model="editorOpen" :player-id="selectedId" :positions="positions" :countries="countries" :clubs="clubs" :next-id="nextId" @saved="saved" />
+    <PlayerEditor v-if="can(selectedId === null ? 'players.create' : 'players.edit')" v-model="editorOpen" :player-id="selectedId" :positions="positions" :countries="countries" :clubs="clubs" :next-id="nextId" @saved="saved" />
     <el-dialog title="隐藏属性 · 抵抗率" :model-value="!!hiddenPlayer" width="min(460px,95vw)" @close="hiddenPlayer = undefined">
       <Resistance v-if="hiddenPlayer" :key="hiddenPlayer.id" :id="hiddenPlayer.id" :name="hiddenPlayer.name" />
     </el-dialog>

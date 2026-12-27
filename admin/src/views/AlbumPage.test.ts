@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
@@ -180,4 +181,32 @@ it('按 owner 查询记录，切号丢弃迟到结果，展示进度、收据和
   expect(view.text()).toContain('运营甲')
   expect(view.text()).toContain('2027-01-01 08:00:01')
   expect(walletSourceLabel('album')).toBe('球员收藏奖励')
+})
+
+it('只读可查组合详情和预览，不可搜索目标或发布', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '只读', root: false, permissions: ['album.view'] }
+  const { view, click, button, puts } = await open()
+  expect(button('新增组合')).toBeUndefined()
+  await click('查看')
+  expect(view.get('[name=key]').element.matches(':disabled')).toBe(true)
+  expect(button('搜索球员')).toBeUndefined()
+  expect(button('保存全部配置')).toBeUndefined()
+  await click('预览效果')
+  expect(view.get('[name=fixedCap]').attributes('disabled')).toBeDefined()
+  expect(puts()).toHaveLength(0)
+})
+
+it('只有收藏编辑权时允许手填奖励版本，不额外查询球员库', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '收藏编辑', root: false, permissions: ['album.view', 'album.edit'] }
+  const { view, click, fetch } = await open()
+  await click('编辑')
+  await view.get('[name=rewardKind]').setValue('card')
+  expect(view.text()).toContain('奖励版本 ID')
+  expect(view.text()).not.toContain('选卡')
+  identity.value = { username: '收藏编辑', root: false, permissions: ['album.view', 'album.edit', 'players.view'] }
+  await flushPromises()
+  expect(view.text()).toContain('选卡')
+  expect(fetch.mock.calls.some(([url]) => url.includes('/players?'))).toBe(false)
 })

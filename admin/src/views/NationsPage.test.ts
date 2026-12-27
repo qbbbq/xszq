@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { expect, it, vi } from 'vitest'
 import ElementPlus from 'element-plus'
 import { mount, flushPromises } from '@vue/test-utils'
@@ -182,4 +183,15 @@ it('战绩、排名邮件与提前结束', async () => {
   await click('提前结束')
   expect(writes[0].action).toBe('end')
   expect(view.text()).not.toContain('提前结束')
+})
+
+it('只读草稿可查看首发，不拉取换人候选目录或提供发布操作', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '只读', root: false, permissions: ['nations.view'] }
+  const { view, fetch, writes } = await open()
+  expect(view.findAll('[data-pitch-slot]')).toHaveLength(7)
+  expect(view.find('[aria-label="下一阵型"]').exists()).toBe(false)
+  expect(view.text()).not.toContain('保存草稿')
+  expect(fetch.mock.calls.some(([url]) => url.includes('/players?'))).toBe(false)
+  expect(writes).toHaveLength(0)
 })

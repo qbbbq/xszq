@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { request } from '../api'
@@ -22,6 +23,7 @@ function confirmLeave() {
 defineExpose({ confirmLeave })
 
 async function sync(save = false) {
+  if (save && !can('quests.edit')) return
   if (busy.value || (!save && !confirmLeave())) return
   if (save && config.value) {
     error.value = configError(config.value)
@@ -85,13 +87,13 @@ function timestamp(e: Event) {
       <div><h1>任务管理</h1><p>任务、活跃宝箱和新手抽卡统一保存。<template v-if="config">版本 {{ config.revision }}{{ dirty ? ' · 未保存' : '' }}</template></p></div>
       <div class="tools">
         <el-button :disabled="busy" @click="sync()">重新加载</el-button>
-        <el-button type="primary" :loading="busy" :disabled="!dirty" @click="sync(true)">保存全部配置</el-button>
+        <el-button type="primary" :loading="busy" :disabled="!dirty" v-if="can('quests.edit')" @click="sync(true)">保存全部配置</el-button>
       </div>
     </div>
     <div class="tools"><el-button v-for="(label,key) in tabs" :key="key" :type="key === tab ? 'primary' : 'default'" @click="tab = key; selected = undefined">{{ label }}</el-button></div>
     <el-alert v-if="error" type="error" :title="error" :closable="false" />
     <section v-if="tab === 'records'" class="panel"><QuestRecords /></section>
-    <fieldset v-else-if="config && draw" class="panel" :disabled="busy">
+    <fieldset v-else-if="config && draw" class="panel" :disabled="busy || (tab === 'draw' && !can('quests.edit'))">
       <template v-if="tab === 'draw'">
         <h3>新手任务全部领取后解锁</h3>
         <div class="tools"><label><input type="checkbox" v-model="draw.enabled" /> 启用抽卡</label><label><input type="checkbox" v-model="draw.repeat" /> 允许重复</label></div>
@@ -111,10 +113,11 @@ function timestamp(e: Event) {
         <div class="fields"><label v-for="i in 8" :key="i">品质 {{ i }}（%）<input type="number" min="0" max="100" v-model.number="draw.weights[i-1]" /></label></div>
       </template>
       <template v-else>
-        <div class="tools"><el-button type="primary" plain @click="add">{{ tab === 'tasks' ? '新增任务' : '新增宝箱' }}</el-button>
+        <div class="tools"><el-button type="primary" plain v-if="can('quests.edit')" @click="add">{{ tab === 'tasks' ? '新增任务' : '新增宝箱' }}</el-button>
           <span>{{ tab === 'tasks' ? '新手按排序依次解锁，同链成就按阶段领取。' : '日常达标计入日、周活跃，周任务只计周活跃。' }}</span>
         </div>
         <article v-if="selected" class="editor">
+          <fieldset class="detail-fields" :disabled="!can('quests.edit')">
           <div class="fields">
             <label>稳定 ID<input v-model.trim="selected.id" name="id" :disabled="savedTasks.has(selected)" maxlength="40" /></label>
             <label>名称<input v-model="selected.name" name="name" /></label>
@@ -135,22 +138,23 @@ function timestamp(e: Event) {
           <div class="tools">
             <label><input type="checkbox" v-model="selected.enabled" /> 启用</label>
             <label v-if="!['achievement','beginner'].includes(selected.category)"><input type="checkbox" v-model="selected.resend" /> 到期邮件补发</label>
-            <el-button plain @click="selected.rewards.push({kind:'vouchers', id:0, level:0, amount:1})">添加奖励</el-button>
+            <el-button plain v-if="can('quests.edit')" @click="selected.rewards.push({kind:'vouchers', id:0, level:0, amount:1})">添加奖励</el-button>
           </div>
           <div class="fields" v-for="(r,i) in selected.rewards" :key="i">
             <label>奖励类型<select v-model="r.kind" @change="r.id = 0; r.level = r.kind === 'card' ? 1 : 0"><option v-for="(text,key) in kinds" :key="key" :value="key">{{ text }}</option></select></label>
             <label v-if="r.kind === 'card' || r.kind === 'item'">{{ r.kind === 'card' ? '版本 ID' : '道具编号' }}<input type="number" v-model.number="r.id" min="1" /></label>
             <label v-if="r.kind === 'card'">等级<input type="number" v-model.number="r.level" min="1" max="9" /></label>
             <label>数量<input type="number" v-model.number="r.amount" min="1" :max="r.kind === 'card' ? 100 : 1000000000" /></label>
-            <el-button type="danger" text @click="selected.rewards.splice(i,1)">移除奖励</el-button>
+            <el-button type="danger" text v-if="can('quests.edit')" @click="selected.rewards.splice(i,1)">移除奖励</el-button>
           </div>
-          <el-button @click="selected = undefined">收起编辑</el-button>
+          </fieldset>
+          <el-button @click="selected = undefined">{{ can('quests.edit') ? '收起编辑' : '收起详情' }}</el-button>
         </article>
         <div class="scroll"><table>
           <thead><tr><th>排序</th><th>名称 / ID</th><th>类型</th><th>目标</th><th>积分</th><th>奖励</th><th>状态</th><th>操作</th></tr></thead>
           <tbody><tr v-for="t in rows" :key="config.tasks.indexOf(t)" :class="{current:t === selected}">
             <td>{{ t.sort }}</td><td>{{ t.name || '未命名' }}<small>{{ t.id }}</small></td><td>{{ categories[t.category] }}</td><td>{{ metrics[t.metric] }} × {{ t.target }}</td><td>{{ t.activity }}</td><td>{{ rewardText(t.rewards) }}</td><td>{{ t.enabled ? '启用' : '停用' }}</td>
-            <td><el-button link type="primary" @click="selected = t">编辑</el-button><el-button link @click="t.enabled = !t.enabled">{{ t.enabled ? '停用' : '启用' }}</el-button><el-button link type="danger" @click="remove(t)">删除</el-button></td>
+            <td><el-button link type="primary" @click="selected = t">{{ can('quests.edit') ? '编辑' : '查看' }}</el-button><el-button link v-if="can('quests.edit')" @click="t.enabled = !t.enabled">{{ t.enabled ? '停用' : '启用' }}</el-button><el-button link type="danger" v-if="can('quests.edit')" @click="remove(t)">删除</el-button></td>
           </tr></tbody>
         </table></div>
         <p v-if="!rows.length">暂无配置</p>
@@ -161,6 +165,7 @@ function timestamp(e: Event) {
 
 <style>
 .quests {
+  & .detail-fields { padding:0; border:0; margin:0; min-width:0 }
   & .page-heading { flex-wrap:wrap }
   & .panel { min-width:0; margin:16px 0; padding:22px }
   & .tools { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:14px }

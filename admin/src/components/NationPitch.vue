@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { qualityName } from '../exchange'
 import { formationPlaces } from '../formations/api'
@@ -11,7 +12,7 @@ import NationPool from './NationPool.vue'
 
 const props = defineProps<{season:Season; formations:Formation[]; players:Map<number,PlayerRecord>; slots:Slot[]; busy:boolean}>()
 const emit = defineEmits<{change:[formation:string, ids:number[], player?:PlayerRecord]}>()
-const locked = computed(() => props.season.status !== 'draft')
+const locked = computed(() => !can('nations.edit') || props.season.status !== 'draft')
 const selected = ref(0), hint = ref(''), places = ref<Place[]>([])
 const drag = shallowRef<number|PlayerRecord>(), moving = ref<number>()
 const source = computed(() => drag.value ?? moving.value)

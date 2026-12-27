@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getPositions, request } from '../api'
@@ -107,7 +108,9 @@ function preview(){
     checks.value=data.items
   })
 }
+const canUpload = computed(() => can('imports.edit') && can('players.portrait'))
 function commit(){
+  if (!can('imports.edit')) return
   if(!batchKey || !rows.value.length || problems.value || checks.value.length!==rows.value.length)return
   const pending=selected.value.filter(missing).length
   if(!window.confirm(`确认创建 ${rows.value.length} 名球员？已绑定头像 ${rows.value.length-pending} 人。${pending?`另有 ${pending} 人将使用默认头像，可取消并先审核头像。`:''}未提供的属性使用推算值。不自动配置技能。`))return
@@ -145,15 +148,15 @@ manual,jp-001,2026-06-12,示例球员,日本,示例俱乐部,CM|CAM,78,false,76,
       </section>
       <section v-if="candidates.length" class="panel">
         <div class="actions"><h3>已选 {{rows.length}} / {{candidates.length}} 人</h3>
-          <el-button :disabled="!selected.some(missing)" @click="review=selected.filter(missing);matchPhotos(review)">联网匹配并审核头像</el-button>
+          <el-button v-if="canUpload" :disabled="!selected.some(missing)" @click="review=selected.filter(missing);matchPhotos(review)">联网匹配并审核头像</el-button>
           <el-button :disabled="!rows.length" @click="preview">预览并检测</el-button>
-          <el-button type="primary" :disabled="!rows.length||checks.length!==rows.length||problems>0" @click="commit">确认导入</el-button>
+          <el-button type="primary" :disabled="!rows.length||checks.length!==rows.length||problems>0" v-if="can('imports.edit')" @click="commit">确认导入</el-button>
           <span v-if="checks.length">{{problems?`有 ${problems} 条需修正或取消勾选`:'检查通过，编号以实际入库为准'}}</span>
         </div>
-        <p>点击头像可本地裁剪、上传，修改后请重新预览。仅点击联网匹配时向外部图库查询球员姓名或编号。</p>
+        <p v-if="canUpload">点击头像可本地裁剪、上传，修改后请重新预览。仅点击联网匹配时向外部图库查询球员姓名或编号。</p>
         <el-table :data="candidates" max-height="550" stripe>
           <el-table-column width="54"><template #default="{row}"><el-checkbox v-model="row.included" :aria-label="`选择${row.name}`" @change="invalidate"/></template></el-table-column>
-          <el-table-column label="头像" width="90"><template #default="{row}">
+          <el-table-column v-if="canUpload" label="头像" width="90"><template #default="{row}">
             <button type="button" class="portrait-button" :aria-label="`设置${row.name}头像`" @click="portraitRow=row">
               <img v-if="row.portrait_file || match(row)?.preview" :src="row.portrait_file?`/v1/portraits/${row.portrait_file}`:match(row)?.preview" width="44" height="44" alt="">
               <small>{{row.portrait_file?'已审核':match(row)?.status || '上传'}}</small>
@@ -169,8 +172,8 @@ manual,jp-001,2026-06-12,示例球员,日本,示例俱乐部,CM|CAM,78,false,76,
         </el-table>
       </section>
     </template>
-    <PortraitPicker v-if="portraitRow" :name="portraitRow.name" :country="portraitRow.country" :original-name="portraitRow.original_name" :initial="match(portraitRow)?.source" @saved="attachSingle" @close="portraitRow=undefined" />
-    <PortraitReview v-if="review.length" importing :rows="review" :results="results" :save="attach" @close="review=[];matchPhotos([])" />
+    <PortraitPicker v-if="portraitRow && canUpload" :name="portraitRow.name" :country="portraitRow.country" :original-name="portraitRow.original_name" :initial="match(portraitRow)?.source" @saved="attachSingle" @close="portraitRow=undefined" />
+    <PortraitReview v-if="review.length && canUpload" importing :rows="review" :results="results" :save="attach" @close="review=[];matchPhotos([])" />
     <el-dialog :model-value="!!editing" title="核对球员与基础属性" width="min(760px,95vw)" @close="editing=undefined">
       <template v-if="editing && stats">
         <div class="actions"><el-input v-model="qid" placeholder="Wikidata 编号，如 Q…"/><el-button :loading="busy" @click="enrich">查询补充资料</el-button></div>

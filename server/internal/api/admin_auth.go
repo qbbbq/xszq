@@ -13,19 +13,26 @@ import (
 	"unicode/utf8"
 
 	"football/internal/game"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type AdminOptions struct{ Username, Password, WebDir, DrawAccess string }
 
 var errAdminDisabled = errors.New("admin disabled")
 
+type adminSession struct {
+	Expires  time.Time
+	Operator string
+	Version  uint64
+}
 type adminAuth struct {
 	mu                 sync.Mutex
 	enabled            bool
 	operator           string
 	username, password [32]byte
-	sessions           map[[32]byte]time.Time
+	sessions           map[[32]byte]adminSession
 	now                func() time.Time
+	service            *game.Service
 }
 
 func validAdminConfigUsername(username string) bool {
@@ -39,20 +46,31 @@ func validAdminConfigUsername(username string) bool {
 	}
 	return true
 }
-
-func newAdminAuth(options AdminOptions) *adminAuth {
-	enabled := options.Password != "" && validAdminConfigUsername(options.Username)
-	return &adminAuth{enabled: enabled, operator: options.Username, username: sha256.Sum256([]byte(options.Username)), password: sha256.Sum256([]byte(options.Password)), sessions: make(map[[32]byte]time.Time), now: time.Now}
+func newAdminAuth(o AdminOptions) *adminAuth {
+	return &adminAuth{enabled: o.Password != "" && validAdminConfigUsername(o.Username), operator: o.Username, username: sha256.Sum256([]byte(o.Username)), password: sha256.Sum256([]byte(o.Password)), sessions: map[[32]byte]adminSession{}, now: time.Now}
 }
-
 func (a *adminAuth) login(username, password string) (string, error) {
 	if !a.enabled {
 		return "", errAdminDisabled
 	}
 	u, p := sha256.Sum256([]byte(username)), sha256.Sum256([]byte(password))
-	validUser := subtle.ConstantTimeCompare(u[:], a.username[:])
-	validPass := subtle.ConstantTimeCompare(p[:], a.password[:])
-	if validUser&validPass != 1 {
+	ok := subtle.ConstantTimeCompare(u[:], a.username[:]) == 1 && subtle.ConstantTimeCompare(p[:], a.password[:]) == 1
+	var version uint64
+	if !ok && a.service != nil && !strings.EqualFold(username, strings.TrimSpace(a.operator)) && len(password) <= 72 {
+		d, hashes, err := a.service.AdminDirectory()
+		if err == nil {
+			for _, v := range d.Accounts {
+				if v.Username == username && v.Enabled {
+					if h := hashes[username]; h != "" && bcrypt.CompareHashAndPassword([]byte(h), []byte(password)) == nil {
+						ok = true
+						version = v.Version
+						break
+					}
+				}
+			}
+		}
+	}
+	if !ok {
 		return "", game.ErrUnauthorized
 	}
 	var raw [32]byte
@@ -64,31 +82,32 @@ func (a *adminAuth) login(username, password string) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
-	for key, expires := range a.sessions {
-		if !expires.After(now) {
-			delete(a.sessions, key)
+	for k, v := range a.sessions {
+		if !v.Expires.After(now) {
+			delete(a.sessions, k)
 		}
 	}
-	a.sessions[sum] = now.Add(8 * time.Hour)
+	a.sessions[sum] = adminSession{Expires: now.Add(8 * time.Hour), Operator: username, Version: version}
+
 	return token, nil
 }
-
-func (a *adminAuth) authenticate(token string) bool {
+func (a *adminAuth) authenticate(token string) bool { _, ok := a.session(token); return ok }
+func (a *adminAuth) session(token string) (adminSession, bool) {
 	if !a.enabled || len(token) != 64 {
-		return false
+		return adminSession{}, false
 	}
 	sum := sha256.Sum256([]byte(token))
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	expires, ok := a.sessions[sum]
+	v, ok := a.sessions[sum]
 	if !ok {
-		return false
+		return v, false
 	}
-	if !expires.After(a.now()) {
+	if !v.Expires.After(a.now()) {
 		delete(a.sessions, sum)
-		return false
+		return adminSession{}, false
 	}
-	return true
+	return v, true
 }
 
 func (a *adminAuth) logout(token string) {

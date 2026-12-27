@@ -1,3 +1,4 @@
+import { identity } from '../access'
 import { mount, flushPromises } from '@vue/test-utils'
 import { it, expect, vi } from 'vitest'
 import SkillsPage from './SkillsPage.vue'
@@ -307,4 +308,23 @@ it('技能展示动画可打开、重播和关闭', async () => {
   expect(view.find('[data-showcase-dialog]').exists()).toBe(true)
   await view.get('[data-showcase-close]').trigger('click')
   expect(view.find('[data-showcase-dialog]').exists()).toBe(false)
+})
+
+it('只读可试用，但提交表单不会保存技能', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '查看', root: false, permissions: ['skills.view'] }
+  const contact = { chance: 10000, target: 'keeper', injury: 0, exit: 0, down: 0, loss: 0, count: 1, duration: 180, exclude_keeper: false }
+  const edit = { revision: 0, skill: '测试', config: { trigger: 'shot', cooldown: 3000, contact, effects: [], yellow: 0, red: 0 } }
+  const api = vi.mocked(request).mockReset().mockResolvedValueOnce([{ id: 105, builtin: true, enabled: true, edit }])
+  const view = mount(SkillsPage)
+  await flushPromises()
+  await view.get('[data-edit]').trigger('click')
+  expect(view.find('button[type=submit]').exists()).toBe(false)
+  expect(view.get('[data-skill-name]').element.matches(':disabled')).toBe(true)
+  await view.get('form').trigger('submit')
+  expect(api).toHaveBeenCalledOnce()
+  api.mockResolvedValueOnce({ games: 100 })
+  await view.findAll('button').find(b => b.text() === '试用 100 场')!.trigger('click')
+  await flushPromises()
+  expect(api).toHaveBeenLastCalledWith('/skills/105/trial', 'POST', expect.any(Object))
 })

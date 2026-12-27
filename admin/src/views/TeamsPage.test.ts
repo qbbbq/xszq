@@ -1,11 +1,12 @@
+import { identity } from '../access'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElTable } from 'element-plus'
 import { expect, it, vi } from 'vitest'
-import { request } from '../api'
+import { listPlayers, request } from '../api'
 import { botAvatar } from '../botAvatar'
 import TeamsPage from './TeamsPage.vue'
 
-vi.mock('../api', () => ({ request: vi.fn() }))
+vi.mock('../api', () => ({ request: vi.fn(), listPlayers: vi.fn() }))
 const items = [7, 9].map(id => ({
   before: { id, manager: `原经理${id}`, club: `原队${id}`, avatar_seed: id },
   after: { id, manager: `新经理${id}`, club: `新队${id}`, avatar_seed: id + 10 },
@@ -89,4 +90,29 @@ it('批量对比后才提交预览快照，取消不写入', async () => {
   await click('确认重新生成资料')
   expect(api).toHaveBeenCalledWith('/teams/profiles', 'PUT', { items })
   expect(page.text()).toContain('已更新 2 名电脑玩家资料')
+})
+
+it('仅查发卡记录不拉取球员目录，不显示发卡或电脑球队写操作', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '客服', root: false, permissions: ['teams.view', 'teams.records'] }
+  const { page, buttons, click } = await setup()
+  for (const label of ['一键生成', '编辑资料', '批量删除', '重新生成阵容', '发送球员卡']) expect(buttons(label)).toHaveLength(0)
+  api.mockResolvedValueOnce({ records: [], total: 0, page: 1 })
+  await click('发卡记录')
+  expect(api).toHaveBeenLastCalledWith('/players/11/card-grants?page=1&page_size=10')
+  expect(page.text()).toContain('暂无发卡记录')
+  expect(page.find('[name=cardKeyword]').exists()).toBe(false)
+  expect(listPlayers).not.toHaveBeenCalled()
+})
+
+it('只有发卡权时不展示记录入口，不请求历史', async ({ onTestFinished }) => {
+  onTestFinished(() => { identity.value = null })
+  identity.value = { username: '发卡员', root: false, permissions: ['teams.view', 'teams.grant'] }
+  vi.mocked(listPlayers).mockResolvedValue({ items: [], total: 0, page: 1, page_size: 50 })
+  const { buttons, click } = await setup()
+  await click('发送球员卡')
+  expect(listPlayers).toHaveBeenCalledOnce()
+  expect(buttons('核对发卡')).toHaveLength(1)
+  expect(buttons('发卡记录')).toHaveLength(0)
+  expect(api.mock.calls.some(([path]) => path.includes('card-grants'))).toBe(false)
 })

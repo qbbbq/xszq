@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { can } from '../access'
 import { onMounted, ref } from 'vue'
 import { request } from '../api'
 const props = defineProps<{ id: number; name: string }>()
 interface Rate { default: number; rate: number; custom: boolean }
 const current = ref<Rate>(), percent = ref<number>(), busy = ref(false), message = ref('')
 async function update(reset?: boolean) {
+  if (reset !== undefined && !can('players.edit')) return
   if (busy.value) return
   busy.value = true
   message.value = ''
@@ -25,11 +27,11 @@ onMounted(() => update())
     <strong>{{ name }} · 版本 #{{ id }}</strong>
     <template v-if="current">
       <span>品质默认值 {{ (current.default / 100).toFixed(2) }}%　当前 {{ (current.rate / 100).toFixed(2) }}%（{{ current.custom ? '自定义' : '跟随品质' }}）</span>
-      <template v-if="current.default">
+      <template v-if="current.default && can('players.edit')">
         <label>抵抗率 <input v-model.number="percent" type="number" min="0" max="100" step="0.01" required :disabled="busy" /> %</label>
         <div><button type="submit" :disabled="busy">保存</button><button type="button" data-reset :disabled="busy" @click="update(true)">恢复默认值</button></div>
       </template>
-      <span v-else>该品质不具备抵抗能力。</span>
+      <span v-else-if="!current.default">该品质不具备抵抗能力。</span>
     </template>
     <span role="status">{{ message }}</span>
   </form>
