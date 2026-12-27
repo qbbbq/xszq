@@ -783,7 +783,7 @@ func drop(target:Button):
 	app.player_hover.dismiss()
 	if not valid:
 		hint_label.text=before_drag
-		if target:app.toast("无法换位，请检查门将和球员身份",false)
+		if target and targets[target].id!=a:app.toast(app.tactics.swap_error,false)
 		return
 	app.tactics.swap(a,targets[target].id,targets[target].slot)
 

@@ -56,9 +56,9 @@ func TestAdminOptionalClubHTTP(t *testing.T) {
 		}
 	})
 	t.Run("edit", func(t *testing.T) {
-		body := strings.NewReplacer("9001", "9002", "admin-test", "club-edit").Replace(adminPlayerJSON)
+		body := strings.NewReplacer("9001", "9002", `"player_id":900,`, `"player_id":902,`, "admin-test", "club-edit").Replace(adminPlayerJSON)
 		call(t, "POST", "players", body, 201, nil)
-		fields := strings.Replace(body, `"id":9002,"player_id":900,"code":"club-edit",`, "", 1)
+		fields := strings.Replace(body, `"id":9002,"player_id":902,"code":"club-edit",`, "", 1)
 		fields = strings.Replace(fields, "测试球员", "改名", 1)
 		for _, tc := range []struct{ value, want string }{{"", "测试队"}, {`"club":"",`, ""}} {
 			call(t, "PUT", "players/9002", strings.Replace(fields, club, tc.value, 1), 200, nil)

@@ -139,6 +139,7 @@ func TestUnifiedUpgradePreservesAllAssetsAndExtensions(t *testing.T) {
 	for _, q := range []int{2, 3, 4, 7, 8} {
 		p := catalogInput()
 		p.ID = uint64(9100 + q)
+		p.PlayerID = p.ID
 		p.Code = fmt.Sprint("q-", q)
 		p.Quality = q
 		p.Level = nil

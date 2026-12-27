@@ -94,7 +94,10 @@ func load_editor(snapshot:Dictionary={}) -> bool:
 	current=confirmed
 	return true
 
+var swap_error:=""
+
 func valid(next:Dictionary) -> bool:
+	swap_error="阵容已变化，请重新打开阵容"
 	var f:=R.find(state.formations,"id",next.formation_id)
 	if f.is_empty() or next.slots.size()!=7:return false
 	var seen:={}
@@ -104,8 +107,13 @@ func valid(next:Dictionary) -> bool:
 		if not id:continue
 		if not players.has(id):return false
 		var p:Dictionary=players[id]
-		if identities.has(p.identity) or not fit(p.positions,slot):return false
-		identities[p.identity]=true
+		if not fit(p.positions,slot):
+			swap_error="门将只能放在门将位" if "GK" in p.positions else ("门将位只能放门将" if slot.zone=="goalkeeper" else "该球员无法胜任此位置")
+			return false
+		if identities.has(p.identity):
+			swap_error="%s和%s属于同一球员，不能同时首发"%[identities[p.identity],p.get("name","该球员")]
+			return false
+		identities[p.identity]=p.get("name","首发球员")
 		seen[id]=true
 	for id in next.bench:
 		if id<=0 or not players.has(id) or seen.has(id):return false
@@ -114,6 +122,7 @@ func valid(next:Dictionary) -> bool:
 
 # Resolve players by instance, never by filtered bench index.
 func swapped(a:int,b:int,vacancy:=-1) -> Dictionary:
+	swap_error="请选择其他位置"
 	var next:=current.duplicate(true)
 	var left:Array=next.slots if a in next.slots else next.bench
 	var right:Array=next.slots if b in next.slots else next.bench
@@ -131,7 +140,7 @@ func swap(a:int,b:int,vacancy:=-1):
 	if current.is_empty():return
 	var next:=swapped(a,b,vacancy)
 	if next.is_empty():
-		redraw("无法换位，请检查门将和球员身份")
+		redraw(swap_error)
 		return
 	apply_change(next)
 

@@ -15,6 +15,29 @@ func catalogInput() CreatePlayerInput {
 	}}
 }
 
+func TestCatalogIdentityGuard(t *testing.T) {
+	s := New(database(t), true)
+	p := catalogInput()
+	p.PlayerID = 1
+	p.Name = "连川普"
+	_, err := s.CreateCatalogPlayer(p)
+	wantError(t, err, ErrConflict)
+	p.PlayerID = p.ID
+	_, err = s.CreateCatalogPlayer(p)
+	check(t, err)
+	p.ID++
+	p.Code = "alternate"
+	p.Name = "罗文骏"
+	_, err = s.CreateCatalogPlayer(p)
+	wantError(t, err, ErrConflict)
+	p.Name = "连川普（巅峰）"
+	_, err = s.CreateCatalogPlayer(p)
+	check(t, err)
+	p.Name = "罗文骏"
+	_, err = s.UpdateCatalogPlayer(p.ID, p.PlayerFields)
+	wantError(t, err, ErrConflict)
+}
+
 func TestCatalogCRUD(t *testing.T) {
 	s := New(database(t), true)
 	input := catalogInput()

@@ -76,6 +76,30 @@ func catalogWriteError(err error) error {
 	return publicError(err)
 }
 
+// Alternate versions may add a trailing edition label, but not change the person.
+var editionSuffix = regexp.MustCompile(`(?:\s*[（(][^()（）]+[）)])+$`)
+
+func checkCatalogIdentity(tx *gorm.DB, v gameVersion) error {
+	var peers []gameVersion
+	if err := tx.Select("id", "name").Where("player_id = ?", v.PlayerID).
+		Clauses(clause.Locking{Strength: "UPDATE"}).Find(&peers).Error; err != nil {
+		return err
+	}
+	base := func(name string) string {
+		name = strings.TrimSpace(name)
+		if b := editionSuffix.ReplaceAllString(name, ""); b != "" {
+			return b
+		}
+		return name
+	}
+	for _, p := range peers {
+		if p.ID != v.ID && base(p.Name) != base(v.Name) {
+			return ErrConflict
+		}
+	}
+	return nil
+}
+
 func (s *Service) CreateCatalogPlayer(input CreatePlayerInput) (CatalogPlayer, error) {
 	var result CatalogPlayer
 	fields, err := normalizePlayerFields(input.PlayerFields)
@@ -98,6 +122,9 @@ func (s *Service) CreateCatalogPlayer(input CreatePlayerInput) (CatalogPlayer, e
 			}
 		}
 		if err := tx.Create(&v).Error; err != nil {
+			return err
+		}
+		if err := checkCatalogIdentity(tx, v); err != nil {
 			return err
 		}
 		if change := fields.PortraitChange; change != nil {
@@ -203,7 +230,12 @@ func (s *Service) UpdateCatalogPlayer(id uint64, input PlayerFields) (CatalogPla
 		if err := prepareCatalogSkill(tx, v, &fields); err != nil {
 			return err
 		}
-		v.Name = fields.Name
+		if v.Name != fields.Name {
+			v.Name = fields.Name
+			if err := checkCatalogIdentity(tx, v); err != nil {
+				return err
+			}
+		}
 		v.Quality = cards.Quality(fields.Quality)
 		if err := tx.Model(&gameVersion{}).Where("id = ?", id).Updates(map[string]any{"name": v.Name, "quality": v.Quality}).Error; err != nil {
 			return err

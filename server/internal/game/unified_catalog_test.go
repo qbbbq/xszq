@@ -216,7 +216,7 @@ func TestUnifiedBoundSkillsAreReadOnlyAndCannotBeForged(t *testing.T) {
 		wantError(t, err, ErrProtected)
 		p, err = s.CatalogPlayer(id)
 		check(t, err)
-		p.Name = "合法公共资料修改"
+		p.Name += "(合法公共资料修改)"
 		p.Rating++
 		_, err = s.UpdateCatalogPlayer(id, p.PlayerFields)
 		check(t, err)

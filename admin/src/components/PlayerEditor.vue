@@ -49,6 +49,10 @@ const error = ref('')
 const editing = computed(() => props.playerId !== null)
 const groups = computed(() => groupPositions(props.positions))
 let epoch = 0
+const alternate = ref(false)
+watch(alternate, reuse => {
+  if (!editing.value) form.value.player_id = reuse ? 0 : form.value.id
+})
 let manualCode = false
 let manualQuality = false
 const playerType = computed(() => playerTypeByQuality[form.value.quality])
@@ -56,6 +60,7 @@ const suggested = computed(() => playerType.value === 'custom' ? 0 : recommendQu
 const suggestedLabel = computed(() => qualities.find(q => q.value === suggested.value)?.label)
 const canEstimate = computed(() => form.value.positions.length > 0 && Number.isInteger(form.value.rating) && form.value.rating >= 1 && form.value.rating <= 99)
 watch(() => form.value.id, id => {
+  if (!editing.value && !alternate.value) form.value.player_id = id
   if (form.value.portrait_change && !editing.value) resetPortrait()
   if (!editing.value && !manualCode) form.value.code = id ? `player-${id}` : ''
 })
@@ -78,8 +83,10 @@ watch(() => [props.modelValue, props.playerId] as const, async ([opened, id]) =>
   form.value = emptyPlayerForm(); error.value = ''; loaded.value = false; saving.value = false; loading.value = false
   if (!opened) return
   if (id === null) {
+    alternate.value = false
     manualCode = manualQuality = false
     form.value.id = props.nextId ?? 0
+    form.value.player_id = form.value.id
     loaded.value = true
     return
   }
@@ -110,6 +117,7 @@ async function save() {
     error.value = lockedHint
     return
   }
+  if (!editing.value && !alternate.value) form.value.player_id = form.value.id
   error.value = validatePlayer(form.value, props.positions, !editing.value)
   if (error.value) return
   const current = epoch
@@ -157,7 +165,12 @@ async function save() {
         <p v-if="original?.source_id" class="field-hint">源 ID（只读）：{{ original.source_id }}</p>
         <div class="form-grid form-grid-three">
           <el-form-item label="版本编号" for="player-id" required><el-input-number id="player-id" v-model="form.id" :disabled="editing" :min="1" :max="Number.MAX_SAFE_INTEGER" :precision="0" :controls="false" data-test="version-id" /></el-form-item>
-          <el-form-item label="球员编号" for="player-player-id" required><el-input-number id="player-player-id" v-model="form.player_id" :disabled="editing" :min="1" :max="Number.MAX_SAFE_INTEGER" :precision="0" :controls="false" /></el-form-item>
+          <el-form-item label="球员编号" for="player-player-id" required>
+            <el-input v-if="!editing && alternate" id="player-player-id" v-model.number="form.player_id" type="number" min="1" placeholder="同一球员的已有编号" />
+            <el-input v-else id="player-player-id" :model-value="String(form.player_id || '')" readonly :disabled="editing" />
+            <el-checkbox v-if="!editing" v-model="alternate" data-test="alternate">同一球员的其他版本</el-checkbox>
+            <small v-if="!editing">{{ alternate ? '仅限同一人，多个版本不能同时首发' : '新球员自动使用版本编号，无需填写' }}</small>
+          </el-form-item>
           <el-form-item label="版本代码" for="player-code" required><el-input id="player-code" v-model="form.code" :disabled="editing" :maxlength="32" placeholder="例如 player-9100" @input="manualCode = true" /></el-form-item>
         </div>
         <div class="form-grid">
