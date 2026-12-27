@@ -262,6 +262,8 @@ func (c SkillConfig) configError() SkillValidationError {
 		}
 	}
 	switch {
+	case r.Exclusive && r.Exit+r.Injury+r.Down != 10000:
+		return "三选一模式下，倒地、受伤和伤退的概率之和必须为 100%。"
 	case r.Exit+r.Injury > 10000:
 		return "受伤和伤退概率之和不能超过 100%。"
 	case c.Yellow+c.Red > 10000:

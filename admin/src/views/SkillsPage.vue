@@ -71,8 +71,16 @@ function toggleDamage(){
   const c=config.value
   if(!c||showDamage.value)return
   if(!editableProfile.value)c.contact.chance=10000
+  delete c.contact.exclusive
   Object.assign(c.contact,{injury:0,injury_roll_seconds:0,exit:0,down:0,loss:0,count:1,duration:180,exclude_keeper:false,target:c.play?.mode?'opponent':'random'})
   c.yellow=0;c.red=0
+}
+function useWreathOdds(){
+  const c=config.value
+  if(!c || busy.value || !can('skills.edit') || c.trigger==='mark')return
+  Object.assign(c.contact,{exclusive:true,down:5000,injury:3000,exit:2000})
+  if(c.trigger==='intercept')Object.assign(c.contact,{target:'opponent',count:1})
+  notice.value='已填入倒地 50%、受伤 30%、伤退 20%，尚未保存。请核对受伤降幅、翻滚和倒地时长。'
 }
 function changeTrigger(){
   const c=config.value
@@ -86,6 +94,7 @@ function changeTrigger(){
     if(c.contact.target==='opponent')c.contact.target='random'
   }
   if(c.trigger==='mark'){
+    delete c.contact.exclusive
     Object.assign(c.play,{mode:'offball',radius:300})
     Object.assign(c.contact,{target:'opponent',count:1,down:0,exit:0,injury:0,injury_roll_seconds:0})
     if(!editableProfile.value)c.effects=[{scope:'opponent',kind:'stat',stat:0,percent:-10,seconds:120,exclude_keeper:false}]
@@ -159,6 +168,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
     if(!checkFields())return
     if(!row.edit.skill?.trim()){notice.value='请填写技能名称，不能全是空格。';return}
     const {trigger,effects,contact,transfer:drain,play,yellow,red}=row.edit.config
+    if(contact.exclusive && contact.injury+contact.exit+contact.down!==10000){notice.value='三选一模式下，倒地、受伤和伤退的概率之和必须为 100%。';return}
     if(contact.injury+contact.exit>10000){notice.value='受伤和直接伤退概率之和不能超过 100%。';return}
     if(yellow+red>10000){notice.value='黄牌和直接红牌概率之和不能超过 100%。';return}
     if(contact.target==='keeper'&&contact.exclude_keeper){notice.value='伤害目标为对方门将时，请取消勾选“排除门将”。';return}
@@ -289,10 +299,16 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
               <label><input data-rebound-block type="checkbox" v-model="rebound.block"/>后卫封堵</label>
               <small>{{!rebound.chance||!(rebound.miss||rebound.save||rebound.block)?'补射已关闭。':'每次进攻最多补射一次。'}}领域挡球、越位和倒流不触发补射。</small>
             </fieldset>
-            <fieldset :disabled="busy || !can('skills.edit')"><legend>概率与伤害 · 受伤和伤退互斥</legend>
+            <fieldset :disabled="busy || !can('skills.edit')"><legend>概率与伤害 · {{config.contact.exclusive?'结果三选一':'受伤和伤退互斥'}}</legend>
               <label><input data-damage-toggle type="checkbox" v-model="showDamage" @change="toggleDamage"/>{{editableProfile?'启用伤害与判罚':'启用概率与伤害'}}</label>
               <template v-if="showDamage">
                 <label v-if="!editableProfile">发动 %<input data-chance type="number" min="0" max="100" step="0.01" required :value="config.contact.chance/100" @input="config.contact.chance=bp($event)"/></label>
+                <template v-if="config.trigger!=='mark'">
+                  <label><input type="checkbox" data-exclusive v-model="config.contact.exclusive">倒地、受伤、伤退三选一</label>
+                  <button type="button" data-wreath-odds @click="useWreathOdds">罗花圈比例 · 50 / 30 / 20%</button>
+                  <small v-if="config.contact.exclusive">合计 {{ (config.contact.down+config.contact.injury+config.contact.exit)/100 }}% / 100%。每名命中目标只抽一次，抵抗或防护后可能无效果。拦截模板针对对位球员。</small>
+                  <small v-else>沿用原规则：受伤和伤退互斥，倒地可与受伤叠加。</small>
+                </template>
                 <label v-for="(name,k) in risks" :key="k">{{ name }} %<input type="number" min="0" max="100" step="0.01" required :value="config.contact[k]/100" @input="config.contact[k]=bp($event)"/></label>
                 <label>伤害目标<select v-model="config.contact.target" :disabled="!!config.play?.mode"><option value="keeper">对方门将</option><option value="opponent" :disabled="config.trigger==='pass'">对位球员</option><option value="random">随机对手</option></select></label>
                 <label>人数<input v-model.number="config.contact.count" type="number" min="1" :max="config.contact.target==='random'?(config.contact.exclude_keeper?6:7):1" required/></label>
@@ -300,7 +316,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
                 <label>受伤降幅 %<input v-model.number="config.contact.loss" type="number" :min="config.contact.injury>0?1:0" max="100" required/></label>
                 <small v-if="config.contact.injury>0">已设置受伤概率，受伤降幅须为 1～100%。</small>
                 <label>受伤翻滚时长（秒）<input data-injury-roll-seconds type="number" min="0" max="5400" step="1" required :value="config.contact.injury_roll_seconds ?? 0" @input="config.contact.injury_roll_seconds=($event.target as HTMLInputElement).valueAsNumber"/></label>
-                <small>0 表示受伤不额外翻滚。设为 1～5400 秒时，仅实际受伤后翻滚，期间无法跑动；若同时倒地，以翻滚时长为准。</small>
+                <small>0 表示受伤不额外限制跑动，1～5400 秒为受伤后无法跑动的时长。翻滚属受伤表现，不再抽取另一种动画。</small>
                 <label><input v-model="config.contact.exclude_keeper" type="checkbox"/>排除门将</label>
               </template>
             </fieldset>

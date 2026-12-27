@@ -65,23 +65,24 @@ type Player struct {
 }
 
 type Report struct {
-	StatusMS   [][2]int           `json:"status_ms,omitempty"`
-	TransferMS [][2]int           `json:"transfer_ms,omitempty"`
-	MarkMS     []int              `json:"mark_ms,omitempty"`
-	IncidentMS []int              `json:"incident_ms,omitempty"`
-	Transfers  []TransferInterval `json:"transfers,omitempty"`
-	Marks      []Mark             `json:"marks,omitempty"`
-	Incidents  []Incident         `json:"incidents,omitempty"`
-	Clubs      [2]string          `json:"clubs"`
-	Players    [14]Player         `json:"players"`
-	Seed       uint32             `json:"seed"`
-	Rules      string             `json:"rules"`
-	Score      [2]int             `json:"score"`
-	Shots      [2]int             `json:"shots"`
-	Saves      [2]int             `json:"saves"`
-	Events     []Event            `json:"events"`
-	Statuses   []Status           `json:"statuses,omitempty"`
-	Motion     *Motion            `json:"motion,omitempty"`
+	ContactResults []ContactResult    `json:"contact_results,omitempty"`
+	StatusMS       [][2]int           `json:"status_ms,omitempty"`
+	TransferMS     [][2]int           `json:"transfer_ms,omitempty"`
+	MarkMS         []int              `json:"mark_ms,omitempty"`
+	IncidentMS     []int              `json:"incident_ms,omitempty"`
+	Transfers      []TransferInterval `json:"transfers,omitempty"`
+	Marks          []Mark             `json:"marks,omitempty"`
+	Incidents      []Incident         `json:"incidents,omitempty"`
+	Clubs          [2]string          `json:"clubs"`
+	Players        [14]Player         `json:"players"`
+	Seed           uint32             `json:"seed"`
+	Rules          string             `json:"rules"`
+	Score          [2]int             `json:"score"`
+	Shots          [2]int             `json:"shots"`
+	Saves          [2]int             `json:"saves"`
+	Events         []Event            `json:"events"`
+	Statuses       []Status           `json:"statuses,omitempty"`
+	Motion         *Motion            `json:"motion,omitempty"`
 }
 
 type Event struct {

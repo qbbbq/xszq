@@ -5,6 +5,7 @@ import "math/rand/v2"
 // Only version-bound match skills carry Live. Archived rules and fixed drills
 // retain their original cadence. All probabilities here are basis points.
 type LiveSkill struct {
+	Exclusive         bool   `json:"exclusive,omitempty" optional:"true"`
 	Chance            int    `json:"chance"`
 	Target            string `json:"target"`
 	Count             int    `json:"count"`
@@ -40,6 +41,29 @@ func (g *game) liveChance(bp int) bool {
 	return bp >= 10000 || (bp > 0 && g.liveRoll(10000) < bp)
 }
 
+// ContactResult ties a single target's actual effect to the casting event.
+// Unlike an incident, it also identifies the caster. Recorded after resistance.
+type ContactResult struct {
+	Actor  int    `json:"actor"`
+	Target int    `json:"target"`
+	MS     int    `json:"ms"`
+	Kind   string `json:"kind"`
+}
+
+// Each protected interval shrinks in place: lost mass is a miss, not a
+// conversion of a prevented injury into an unrelated knockdown.
+func (r LiveSkill) exclusiveResult(rates LiveSkill, roll int) string {
+	switch {
+	case roll < rates.Exit:
+		return "exit"
+	case roll >= r.Exit && roll < r.Exit+rates.Injury:
+		return "injury"
+	case roll >= r.Exit+r.Injury && roll < r.Exit+r.Injury+rates.Down:
+		return "down"
+	}
+	return ""
+}
+
 func (g *game) resolveContact(actor, target int, r LiveSkill, cast *activation) {
 	if r.Exit+r.Injury+r.Down == 0 {
 		return
@@ -61,11 +85,21 @@ func (g *game) resolveContact(actor, target int, r LiveSkill, cast *activation) 
 		candidates = append(candidates[:idx], candidates[idx+1:]...)
 		rates := g.contactAgainst(i, r)
 		roll := g.liveRoll(10000)
+		cast.contactKind = ""
+		selection := ""
+		if r.Exclusive {
+			selection = r.exclusiveResult(rates, roll)
+		}
 		if roll < rates.Exit {
 			g.applyEffect(actor, i, Effect{Scope: "opponent", Kind: "exit"}, cast)
+			g.recordContact(actor, i, cast.contactKind)
 			continue
 		}
-		injured := roll < rates.Exit+rates.Injury && r.Loss > 0 && !g.skip(cast, i)
+		injuryHit := roll < rates.Exit+rates.Injury
+		if r.Exclusive {
+			injuryHit = selection == "injury"
+		}
+		injured := injuryHit && r.Loss > 0 && !g.skip(cast, i)
 		if injured {
 			stat := 5 // All five stats, except for keeper-only contact.
 			if r.Target == "keeper" {
@@ -73,8 +107,11 @@ func (g *game) resolveContact(actor, target int, r LiveSkill, cast *activation) 
 			}
 			g.applyEffect(actor, i, Effect{Scope: "opponent", Kind: "injury", Seconds: 5400, Stat: stat, Percent: -r.Loss}, cast)
 		}
-		// Keep the independent draw even when the injury roll takes precedence.
-		down := g.liveChance(rates.Down)
+		// Preserve the independent RNG stream for legacy skills only.
+		down := selection == "down"
+		if !r.Exclusive {
+			down = g.liveChance(rates.Down)
+		}
 		seconds := r.Duration
 		if injured && r.InjuryRollSeconds > 0 {
 			down, seconds = true, r.InjuryRollSeconds
@@ -82,5 +119,17 @@ func (g *game) resolveContact(actor, target int, r LiveSkill, cast *activation) 
 		if down {
 			g.applyEffect(actor, i, Effect{Scope: "opponent", Kind: "down", Seconds: seconds}, cast)
 		}
+		g.recordContact(actor, i, cast.contactKind)
 	}
+}
+
+func (g *game) recordContact(actor, target int, kind string) {
+	if kind == "" {
+		return
+	}
+	ms := g.ms
+	if !g.precise {
+		ms = g.second * 1000
+	}
+	g.ContactResults = append(g.ContactResults, ContactResult{Actor: actor, Target: target, MS: ms, Kind: kind})
 }

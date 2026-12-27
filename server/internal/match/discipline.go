@@ -9,6 +9,7 @@ type Incident struct {
 }
 
 type activation struct {
+	contactKind     string
 	checked, immune [14]bool
 	damage          bool
 }

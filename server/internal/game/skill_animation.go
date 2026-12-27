@@ -19,12 +19,41 @@ type AnimationScene struct {
 	Power int    `json:"power"`
 	Text  string `json:"text"`
 }
+
+// A result adds one presentation-only ending. The match report, not an AI
+// response or client RNG, selects which of these three fixed actions to use.
+type AnimationEnding struct {
+	MS    int    `json:"ms"`
+	Color string `json:"color"`
+	Power int    `json:"power"`
+	Text  string `json:"text"`
+}
+
+type AnimationOutcomes struct {
+	Down   AnimationEnding `json:"down"`
+	Injury AnimationEnding `json:"injury"`
+	Exit   AnimationEnding `json:"exit"`
+}
+
+func (o *AnimationOutcomes) Valid() bool {
+	if o == nil {
+		return true
+	}
+	for _, end := range [...]AnimationEnding{o.Down, o.Injury, o.Exit} {
+		if end.MS < 1000 || end.MS > 7000 || end.Power < 1 || end.Power > 5 || !animationColor.MatchString(end.Color) || utf8.RuneCountInString(end.Text) > 24 || strings.IndexFunc(end.Text, unicode.IsControl) >= 0 {
+			return false
+		}
+	}
+	return true
+}
+
 type AnimationPlan struct {
-	Version int              `json:"version"`
-	SkillID uint64           `json:"skill_id"`
-	Name    string           `json:"name"`
-	Trigger string           `json:"trigger"`
-	Scenes  []AnimationScene `json:"scenes"`
+	Outcomes *AnimationOutcomes `json:"outcomes,omitempty" optional:"true"`
+	Version  int                `json:"version"`
+	SkillID  uint64             `json:"skill_id"`
+	Name     string             `json:"name"`
+	Trigger  string             `json:"trigger"`
+	Scenes   []AnimationScene   `json:"scenes"`
 }
 type AnimationDraft struct {
 	Number   uint64        `json:"number"`
@@ -79,7 +108,7 @@ func (p AnimationPlan) Valid() bool {
 		}
 		total += f.MS
 	}
-	return total <= 10000
+	return total <= 10000 && p.Outcomes.Valid()
 }
 func (s *Service) AnimationSkill(id uint64) (SkillRow, error) {
 	if !safeCatalogID(id) {

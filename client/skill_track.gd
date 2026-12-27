@@ -33,6 +33,9 @@ static func version_of(p:Dictionary,i:int,club:Array,nation:bool) -> int:
 	return 0
 
 func prepare(items,report:Dictionary,club:Array,nation:bool,now:int):
+	cues.clear()
+	next=0
+	if film:film.hide()
 	if not items is Array:return
 	var plans:={}
 	for p in items:
@@ -46,7 +49,6 @@ func prepare(items,report:Dictionary,club:Array,nation:bool,now:int):
 		# roster (when available) and the actual cast; marks have no cast name.
 		if player.has("skill") and player.skill!=plan.get("name"):plan={}
 		roles.append(plan)
-	cues.clear()
 	for i in report.events.size():
 		var e:Dictionary=report.events[i]
 		var actor:=int(e.actor)
@@ -63,6 +65,24 @@ func prepare(items,report:Dictionary,club:Array,nation:bool,now:int):
 		var m:Dictionary=marks[j]
 		if report.players[int(m.actor)].get("skill","")=="":continue
 		append_cue(roles,int(times[j] if j<times.size() else m.second*1000),"mark",int(m.actor),int(m.target))
+	# Match the server's contact exactly. A repeated result or cue is ambiguous;
+	# never guess from odds, generic incidents, names or nearest timestamps.
+	var outcomes:={}
+	var results=report.get("contact_results",[])
+	if results is Array:
+		for row in results:
+			if not row is Dictionary or not Plan.number(row.get("actor"),0,13) or not Plan.number(row.get("target"),0,13) or not Plan.number(row.get("ms"),0,5400000):continue
+			var key:=Vector3i(row.actor,row.target,row.ms)
+			if key.x/7==key.y/7:continue
+			outcomes[key]=row.kind if not outcomes.has(key) and row.get("kind") in Plan.OUTCOMES else ""
+	var counts:={}
+	for cue in cues:
+		var key:=Vector3i(cue.actor,cue.target,cue.at)
+		counts[key]=counts.get(key,0)+1
+	for cue in cues:
+		var key:=Vector3i(cue.actor,cue.target,cue.at)
+		if counts[key]==1 and cue.plan.has("outcomes") and cue.valid_target:
+			cue.outcome=outcomes.get(key,"")
 	cues.sort_custom(func(a,b):return a.at<b.at)
 	reset(now)
 
@@ -80,8 +100,9 @@ static func resolved_success(events:Array,index:int) -> bool:
 
 func append_cue(roles:Array,at:int,trigger:String,actor:int,other:int):
 	if actor<0 or actor>=roles.size() or roles[actor].get("trigger")!=trigger:return
-	if other==actor or other<0 or other>=14:other=8 if actor<7 else 6
-	cues.append({"at":at,"actor":actor,"target":other,"plan":roles[actor]})
+	var valid:=other!=actor and other>=0 and other<14
+	if not valid:other=8 if actor<7 else 6
+	cues.append({"at":at,"actor":actor,"target":other,"plan":roles[actor],"valid_target":valid,"outcome":""})
 
 func reset(now:int):
 	film.hide()
@@ -95,4 +116,4 @@ func tick(now:int,delta:float):
 	while next<cues.size() and cues[next].at<=now:
 		var cue:Dictionary=cues[next]
 		next+=1
-		if not film.visible:film.start(cue.plan,cue.actor,cue.target)
+		if not film.visible:film.start(cue.plan,cue.actor,cue.target,cue.outcome)

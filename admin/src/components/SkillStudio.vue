@@ -6,7 +6,15 @@ import { can } from '../access'
 const props = defineProps<{ id:number; name:string; trigger:string }>()
 const labels = { approach:'球场接近', focus:'镜头特写', wreath:'罗花圈', aura:'气场', wolf:'狼影', lightning:'闪电', wind:'旋风', fire:'火焰', impact:'碰撞', shockwave:'冲击波', return:'回到比赛' }
 type Scene = {kind:keyof typeof labels; ms:number; power:number; color:string; text:string}
-type Plan = {version:1; skill_id:number; name:string; trigger:string; scenes:Scene[]}
+const endings={down:'倒地起身',injury:'受伤翻滚',exit:'伤退抬离'}
+type ResultKey=keyof typeof endings
+type Ending=Omit<Scene,'kind'>
+type Outcomes=Record<ResultKey,Ending>
+type Plan = {version:1; skill_id:number; name:string; trigger:string; scenes:Scene[]; outcomes?:Outcomes}
+const outcome=ref<ResultKey|''>('')
+function defaultOutcomes():Outcomes{
+  return {down:{ms:2400,power:3,color:'#FFCC70',text:''},injury:{ms:4100,power:3,color:'#FF985C',text:''},exit:{ms:6100,power:3,color:'#F6D3AB',text:''}}
+}
 type Draft = {number:number; operator:string; created:number; prompt:string; plan:Plan}
 type Book = {revision:number; history:Draft[]; published:Draft|null}
 type Bridge = Window & {__skillStudio?:string; __skillStudioReady?:boolean; __skillStudioTime?:number}
@@ -16,15 +24,19 @@ const book=shallowRef<Book>({revision:0,history:[],published:null})
 const plan=shallowRef<Plan>(), selected=ref(0), ready=ref(false), loaded=ref(false), ai=ref(false)
 const busy=ref(false), error=ref(''), message=ref(''), input=ref(''), direction=ref(''), local=ref(true)
 const frame=ref<HTMLIFrameElement>(), current=ref(0), speed=ref(1), playing=ref(false), late=ref(false), reload=ref(0)
-const duration=computed(()=>plan.value?.scenes.reduce((n,f)=>n+f.ms,0)??0)
+const baseDuration=computed(()=>plan.value?.scenes.reduce((n,f)=>n+f.ms,0)??0)
+const canBranch=computed(()=>![props.trigger,plan.value?.trigger].some(t=>t==='pass'||t==='mark'))
+function pauseEditing(){if(playing.value)transmit(current.value,false)}
+const ending=computed(()=>outcome.value?plan.value?.outcomes?.[outcome.value]:undefined)
+const duration=computed(()=>baseDuration.value+(ending.value?.ms??0))
 const mismatch=computed(()=>!!plan.value && (plan.value.name!==props.name||plan.value.trigger!==props.trigger))
 const draft=computed(()=>book.value.history.find(d=>d.number===selected.value))
 const provider=ref('')
-const undo=shallowRef<{plan:Plan; selected:number; direction:string; prompt:string; index?:number}>()
+const undo=shallowRef<{plan:Plan; selected:number; direction:string; prompt:string; index?:number; outcome?:ResultKey|''}>()
 function undoGeneration(){
   const prev=undo.value
   if(!prev||busy.value)return
-  plan.value=prev.plan;selected.value=prev.selected;direction.value=prev.direction
+  plan.value=prev.plan;outcome.value=prev.outcome??'';selected.value=prev.selected;direction.value=prev.direction
   if(!input.value)input.value=prev.prompt
   error.value='';message.value='已恢复上一次分镜。';undo.value=undefined
   if(prev.index!==undefined)jump(prev.index,true);else replay()
@@ -35,7 +47,7 @@ function transmit(at=current.value,run=playing.value){
   current.value=Math.round(at);playing.value=run
   if(!ready.value||!plan.value)return
   const w=frame.value?.contentWindow as Bridge|null
-  if(w)w.__skillStudio=JSON.stringify({seq:++seq,plan:plan.value,playing:run,speed:speed.value,seek_ms:current.value})
+  if(w)w.__skillStudio=JSON.stringify({seq:++seq,plan:plan.value,outcome:outcome.value,playing:run,speed:speed.value,seek_ms:current.value})
 }
 function updateClock(){
   const w=frame.value?.contentWindow as Bridge|null
@@ -54,7 +66,7 @@ function canLeave(){return (!plan.value || !!selected.value || window.confirm('�
 defineExpose({canLeave})
 function restore(d:Draft){if(canLeave())choose(d)}
 function choose(d:Draft){
-  undo.value=undefined;selected.value=d.number;direction.value=d.prompt;plan.value=d.plan;message.value='';error.value='';replay()
+  undo.value=undefined;selected.value=d.number;direction.value=d.prompt;plan.value=d.plan;outcome.value=canBranch.value&&d.plan.outcomes?(outcome.value||'down'):'';message.value='';error.value='';replay()
 }
 function changeVersion(event:Event){
   const select=event.target as HTMLSelectElement
@@ -66,7 +78,7 @@ const focusIndex=ref(0)
 const shot=computed(()=>plan.value?.scenes[focusIndex.value])
 const middle=computed(()=>focusIndex.value>0 && focusIndex.value<(plan.value?.scenes.length??0)-1)
 const effects=(Object.keys(labels) as Scene['kind'][]).filter(k=>k!=='approach'&&k!=='return')
-const limitMs=computed(()=>Math.min(2500,10000-duration.value+(shot.value?.ms??0)))
+const limitMs=computed(()=>Math.min(2500,10000-baseDuration.value+(shot.value?.ms??0)))
 const editHint=ref('')
 function jump(i:number,mid=false){
   const scene=plan.value?.scenes[i]
@@ -82,7 +94,7 @@ function revise(scenes:Scene[],index:number){
     !/^#[0-9a-fA-F]{6}$/.test(s.color)||Array.from(s.text).length>24||/\p{Cc}/u.test(s.text)||
     (i===0?s.kind!=='approach':i===scenes.length-1?s.kind!=='return':!effects.some(kind=>kind===s.kind))
   )){editHint.value='请检查分镜：每镜 300–2500 毫秒，总长最多 10 秒，台词最多 24 字且不能含控制字符。';return}
-  undo.value={plan:before,selected:selected.value,direction:direction.value,prompt:'',index:focusIndex.value}
+  undo.value={plan:before,selected:selected.value,direction:direction.value,prompt:'',index:focusIndex.value,outcome:outcome.value}
   plan.value={...before,scenes};selected.value=0;error.value='';message.value='分镜已精调，尚未保存。'
   jump(index,true)
 }
@@ -100,7 +112,7 @@ function arrange(op:'insert'|'remove'|'left'|'right'){
   const i=focusIndex.value
   if(op==='insert'){
     const j=Math.min(i+1,scenes.length-1)
-    scenes.splice(j,0,{kind:'focus',power:3,color:shot.value.color,ms:Math.min(700,10000-duration.value),text:''})
+    scenes.splice(j,0,{kind:'focus',power:3,color:shot.value.color,ms:Math.min(700,10000-baseDuration.value),text:''})
     revise(scenes,j);return
   }
   if(!middle.value)return
@@ -122,14 +134,49 @@ function load(){return task(async()=>{
   const initial=book.value.history[0]??book.value.published
   if(initial)choose(initial)
 })}
-function generate(fresh:boolean){
-  if(!loaded.value||!editable.value||!input.value.trim())return
+function selectEnding(key:ResultKey|''){
+  if(!plan.value || busy.value || (key&&!plan.value.outcomes))return
+  outcome.value=key;replay()
+}
+function setEndings(next?:Outcomes){
+  const before=plan.value
+  if(!before||!loaded.value||busy.value||!editable.value||mismatch.value)return
+  undo.value={plan:before,selected:selected.value,direction:direction.value,prompt:'',outcome:outcome.value}
+  const updated={...before}
+  if(next)updated.outcomes=next;else delete updated.outcomes
+  plan.value=updated;selected.value=0;error.value='';message.value='结果动作已更改，尚未保存。'
+  selectEnding(next?(outcome.value||'down'):'')
+}
+function tuneEnding(key:keyof Ending,event:Event){
+  const field=event.target as HTMLInputElement|HTMLSelectElement
+  const before=ending.value,group=plan.value?.outcomes,k=outcome.value
+  if(!before||!group||!k||!editable.value||busy.value||mismatch.value)return
+  const value=key==='ms'||key==='power'?Number(field.value):field.value
+  const after={...before,[key]:value}
+  if(!Number.isInteger(after.ms)||after.ms<1000||after.ms>7000||!Number.isInteger(after.power)||after.power<1||after.power>5||!/^#[0-9a-fA-F]{6}$/.test(after.color)||Array.from(after.text).length>24||/\p{Cc}/u.test(after.text)){
+    field.value=String(before[key]);editHint.value='结果时长须为 1000–7000 毫秒，强度 1–5，台词不超过 24 字且不能含控制字符。';return
+  }
+  if(before[key]===value)return
+  setEndings({...group,[k]:after})
+  transmit(baseDuration.value+Math.floor(after.ms/2),false)
+}
+function originalWreath(){
+  if(!loaded.value||!editable.value||busy.value)return
+  if(plan.value&&!selected.value&&!window.confirm('用原版罗花圈替换未保存分镜？可以撤销一步。'))return
+  return generate(true,'罗花圈，七人鞠躬后回场')
+}
+function generate(fresh:boolean, preset?:string){
+  if(!loaded.value||!editable.value||busy.value||!(preset||input.value.trim()))return
   return task(async()=>{
-    const prompt=input.value.trim()
-    const result=await request<Plan>(endpoint+'/generate','POST',{mode:local.value?'local':'ai',prompt,scenes:fresh?[]:plan.value?.scenes??[]},{signal:abort.signal})
-    undo.value=plan.value?{plan:plan.value,selected:selected.value,direction:direction.value,prompt}:undefined
-    plan.value=result;direction.value=prompt;selected.value=0;input.value='';replay()
-    message.value=(local.value?'本地样例':'AI 分镜')+'已生成，尚未保存。'
+    const prompt=preset||input.value.trim(), offline=!!preset||local.value
+    const group=!fresh&&plan.value?.outcomes
+    const result=await request<Plan>(endpoint+'/generate','POST',{mode:offline?'local':'ai',prompt,scenes:fresh?[]:plan.value?.scenes??[],...(group?{outcomes:group}:{})},{signal:abort.signal})
+    undo.value=plan.value?{plan:plan.value,selected:selected.value,direction:direction.value,prompt:preset?'':prompt,outcome:outcome.value}:undefined
+    plan.value=result
+    if(!canBranch.value)delete result.outcomes
+    outcome.value=result.outcomes?(!fresh&&outcome.value||'down'):''
+    direction.value=prompt;selected.value=0;if(!preset)input.value='';replay()
+    message.value=(preset?'原版罗花圈':offline?'本地样例':'AI 分镜')+'已生成，尚未保存。'
   })
 }
 function apply(action:'save'|'publish'|'withdraw'){
@@ -169,12 +216,30 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
         <input aria-label="定位画面" type="range" min="0" :max="duration" :value="current" :disabled="!plan" @input="transmit(+($event.target as HTMLInputElement).value,false)">
         <small>{{(current/1000).toFixed(3)}} / {{(duration/1000).toFixed(3)}} s</small>
       </div>
+      <div class="endings" v-if="canBranch && plan?.outcomes">
+        <div class="actions" aria-label="结果预览">
+          <b>回场后</b>
+          <button type="button" data-outcome="" :aria-pressed="outcome===''" @click="selectEnding('')">无命中</button>
+          <button v-for="(name,k) in endings" :key="k" type="button" :data-outcome="k" :aria-pressed="outcome===k" @click="selectEnding(k)">{{name}} · {{plan.outcomes[k].ms/1000}}s</button>
+        </div>
+        <small>选择一种结果预览。实战只对战报中明确命中的对位球员播放结尾；抵抗成功、随机目标不匹配时只播公共段。</small>
+        <fieldset v-if="ending && outcome && editable && !mismatch" class="fine" :key="outcome" :disabled="busy" @focusin="pauseEditing" data-ending-edit>
+          <legend>{{endings[outcome]}} · 仅调整这个结尾</legend>
+          <div class="fields">
+            <label>时长（毫秒）<input aria-label="结果时长" type="number" min="1000" max="7000" step="1" :value="ending.ms" @change="tuneEnding('ms',$event)"></label>
+            <label>强度<select aria-label="结果强度" :value="ending.power" @change="tuneEnding('power',$event)"><option v-for="n in 5" :key="n" :value="n">{{n}} / 5</option></select></label>
+            <label>颜色<input aria-label="结果颜色" type="color" :value="ending.color" @change="tuneEnding('color',$event)"></label>
+            <label class="caption">台词 · 最多 24 字<input aria-label="结果台词" :value="ending.text" placeholder="留空不显示台词" @change="tuneEnding('text',$event)"></label>
+          </div>
+          <button type="button" @click="transmit(baseDuration,true)">只播结尾</button>
+        </fieldset>
+      </div>
       <div class="strip" v-if="plan">
         <button v-for="(scene,i) in plan.scenes" type="button" :key="i" :class="{active:active(i),chosen:editable&&focusIndex===i}" :aria-pressed="focusIndex===i" :style="{borderTopColor:scene.color}" @click="jump(i)">
           <small>0{{ i+1 }} · {{scene.ms/1000}}s</small><b>{{labels[scene.kind]}}</b><small>强度 {{scene.power}}/5</small><span v-if="scene.text">{{scene.text}}</span>
         </button>
       </div>
-      <fieldset v-if="plan && shot && editable && !mismatch" class="fine" :disabled="busy" data-fine>
+      <fieldset v-if="plan && shot && editable && !mismatch" class="fine" :disabled="busy" @focusin="pauseEditing" data-fine>
         <legend>精调第 {{focusIndex+1}} 镜 · {{labels[shot.kind]}}</legend>
         <div class="fields">
           <label>画面<select aria-label="分镜画面" :disabled="!middle" :value="shot.kind" @change="tune('kind',$event)">
@@ -187,11 +252,11 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
           <label class="caption">台词 · 最多 24 字<input aria-label="分镜台词" :value="shot.text" placeholder="留空不显示台词" @change="tune('text',$event)"></label>
         </div>
         <div class="actions">
-          <button type="button" data-insert :disabled="plan.scenes.length>=8||duration>9700" @click="arrange('insert')">{{focusIndex===plan.scenes.length-1?'回场前加镜':'后加一镜'}}</button>
+          <button type="button" data-insert :disabled="plan.scenes.length>=8||baseDuration>9700" @click="arrange('insert')">{{focusIndex===plan.scenes.length-1?'回场前加镜':'后加一镜'}}</button>
           <button type="button" data-left :disabled="!middle||focusIndex<=1" @click="arrange('left')">前移</button>
           <button type="button" data-right :disabled="!middle||focusIndex>=plan.scenes.length-2" @click="arrange('right')">后移</button>
           <button type="button" data-remove :disabled="!middle||plan.scenes.length<=3" @click="arrange('remove')">删镜</button>
-          <small>{{plan.scenes.length}} / 8 镜 · 还可加 {{10000-duration}} 毫秒</small>
+          <small>{{plan.scenes.length}} / 8 镜 · 还可加 {{10000-baseDuration}} 毫秒</small>
         </div>
         <small class="invalid" role="alert" v-if="editHint">{{editHint}}</small>
         <small v-else>点上方分镜选择，修改后停在该镜中段。仅改草稿，不调用模型。</small>
@@ -200,9 +265,14 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
     <aside>
       <div class="title"><b>分镜导演</b><small>{{book.published?`实战 V${book.published.number}`:'未发布'}}</small></div>
       <template v-if="editable">
+        <button v-if="trigger==='intercept'" type="button" class="primary" data-wreath-original :disabled="busy||!loaded" @click="originalWreath">套用原版罗花圈 · 三种结尾</button>
+        <small v-if="trigger==='intercept'">原版短开场和动作直接取自比赛引擎，不调用 AI。概率请在「概率与伤害」中单独设置。</small>
+        <small v-if="!canBranch">传球与盯防仅预览公共段，不对接球队友或未命中者展示伤害。</small>
+        <button v-if="canBranch&&plan&&!mismatch" type="button" data-toggle-outcomes :disabled="busy" @click="setEndings(plan.outcomes?undefined:defaultOutcomes())">{{plan.outcomes?'移除三种结尾':'添加三种结果动作'}}</button>
+        <small v-if="!ai" class="ai-note" data-ai-note>AI 对话未启用。请管理员在服务端配置模型与凭据后重新打开工作室。不要在动画描述中填写密钥。</small>
         <select aria-label="生成方式" v-model="local" :disabled="busy"><option :value="false" :disabled="!ai">AI 对话{{ai?(provider?' · '+provider:''):'（未配置）'}}</option><option :value="true">本地样例 · 不调用 AI</option></select>
         <small v-if="local">支持花圈、狼影、气场、旋风、火焰、闪电、冲击波。动作由技能触发类型决定。</small>
-        <small v-else>发送技能名、触发动作、当前分镜及本次描述到已配置的模型。</small>
+        <small v-else>发送技能名、触发动作、当前分镜、结果动作及本次描述到已配置的模型。</small>
         <div class="presets"><button type="button" v-for="p in ['罗花圈，七人鞠躬后回场','黑狼与气场','旋风蓄力，火焰射门','加蓝色闪电，更强']" :key="p" :disabled="busy" @click="input=p">{{p}}</button></div>
         <div v-if="direction" class="quote">{{direction}}</div>
         <textarea aria-label="动画描述" v-model="input" maxlength="800" :disabled="busy" rows="4" placeholder="描述开场、动作和回场，也可以接着说想改什么…" @keydown.ctrl.enter.prevent="generate(!plan)" />
@@ -228,4 +298,5 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
 <style scoped>
 #skill-film-studio{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,30%);gap:18px;margin:14px 0;color:#dcf1e8;font:14px/1.45 system-ui}.viewer,aside{min-width:0}.screen{position:relative;aspect-ratio:16/9;overflow:hidden;border:1px solid #365449;border-radius:12px;background:#081b19}.screen iframe,.hint{width:100%;height:100%;border:none;position:absolute;inset:0}.hint{display:grid;align-content:center;justify-items:center;gap:10px;background:radial-gradient(ellipse at center,#193f36,#081b19);color:#a6c9bb}.hint strong{font-size:18px;color:#fff}.controls,.actions,.title,.presets,.strip{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.controls{margin:12px 0}.controls input{flex:1;min-width:70px;accent-color:#a2ef88}.strip{align-items:stretch;display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr))}#skill-film-studio :is(button,select,textarea){font:inherit;color:inherit;border:1px solid #436358;border-radius:7px;padding:7px 10px;background:#18352f;max-width:100%;box-sizing:border-box}#skill-film-studio button:not(:disabled){cursor:pointer}#skill-film-studio button:disabled{opacity:.5}#skill-film-studio button:not(:disabled):hover,#skill-film-studio .active{background:#285346}#skill-film-studio .primary{background:#b4f082;color:#122918;font-weight:bold}#skill-film-studio .primary:hover:not(:disabled){background:#cdfba6}#skill-film-studio .strip button{display:grid;text-align:left;gap:5px;border-top-width:3px;overflow-wrap:anywhere}.strip .active{outline:1px solid #b4f082}.title{justify-content:space-between}.title b{font-size:16px}#skill-film-studio small{color:#abcbbe;font-size:12px}aside{display:flex;flex-direction:column;gap:10px;padding:14px;background:#132e28;border:1px solid #29493d;border-radius:12px}#skill-film-studio textarea::placeholder{color:#a3beb4}#skill-film-studio textarea{width:100%;resize:vertical}#skill-film-studio .presets button{font-size:12px;padding:4px 7px}.quote{border-left:2px solid #92cf70;padding-left:9px;max-height:84px;overflow:auto;overflow-wrap:anywhere}#skill-film-studio [role=alert]{color:#ffbdab}@media(max-width:900px){#skill-film-studio{grid-template-columns:1fr}}
 .fine{min-width:0;margin:12px 0 0;padding:10px 12px;border:1px solid #365449;border-radius:10px;background:#112923}.fine legend{color:#c5f6ac;font-weight:600;padding:0 6px}.fields{display:grid;grid-template-columns:1.2fr 1.1fr 1fr 56px 2fr;gap:8px;margin:0 0 10px}.fine label{display:grid;min-width:0;gap:4px;font-size:12px;color:#abcbbe}#skill-film-studio .fine :is(input,select){width:100%;min-width:0;height:34px;color:#f3fff6;font-size:13px;box-sizing:border-box;border:1px solid #436358;background:#18352f;border-radius:6px;padding:4px 6px}.fine .actions{margin-bottom:6px}#skill-film-studio .fine .invalid{color:#ffbca0}#skill-film-studio .strip .chosen{box-shadow:inset 0 -3px #b4f082}@media(max-width:1100px){.fields{grid-template-columns:1.2fr 1.1fr 1fr 56px}.fields .caption{grid-column:1/-1}}@media(max-width:640px){.fields{grid-template-columns:1fr 1fr}}
+.endings{margin:0 0 14px;padding:12px;border:1px solid #426654;border-radius:10px;background:#0d241f}.endings>.actions{margin-bottom:6px}.endings .fields{grid-template-columns:1.3fr 1fr 60px 2fr}#skill-film-studio .endings button[aria-pressed=true]{background:#b4f082;color:#122918;font-weight:600}#skill-film-studio .ai-note{color:#f8d79b}@media(max-width:640px){.endings .fields{grid-template-columns:1fr 1fr}}
 </style>
