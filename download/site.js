@@ -16,6 +16,13 @@ async function android() {
   byId('version').textContent = `v${m.version}　·　${(m.bytes / 1e6).toFixed(1)} MB　·　Android 7.0 及以上（ARM）`;
   byId('digest').textContent = m.sha256;
   byId('verify').hidden = false;
+  if (new URLSearchParams(location.search).get('android') !== '1') {
+    if (byId('scan')) byId('scan').hidden = false;
+  } else if (/Android/i.test(navigator.userAgent)) {
+    history.replaceState(null, '', location.pathname);
+    byId('version').textContent += '。未开始下载？请点「下载安卓版」，或用系统浏览器打开。';
+    link.click();
+  }
 }
 android().catch(() => { byId('version').textContent = '安卓包暂不可用，请稍后刷新重试。'; });
 fetch('/play/index.html', {method:'HEAD', redirect:'error'}).then(r => { if (r.ok && r.headers.get('Content-Type')?.includes('text/html')) byId('play').hidden = false; }).catch(() => {});

@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
             assert '热血球球怀旧版' in page.title() and page.locator('.brand').inner_text() == '热血球球怀旧版'
             assert page.locator('.brand img').evaluate('img => img.naturalWidth > 0')
             assert page.locator('#play').is_hidden()
+            assert page.locator('#scan img').evaluate('img => img.naturalWidth > 0 && img.offsetWidth > 0')
             assert page.locator('.ios').get_attribute('href') is None
             assert manifest['version'] in page.locator('#version').inner_text()
             page.screenshot(path=str(packages.parent/f'preview-{width}.png'),full_page=True)
@@ -43,6 +44,13 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         assert download.suggested_filename == manifest['file']
         with download.path().open('rb') as f:
             assert hashlib.file_digest(f,'sha256').hexdigest() == manifest['sha256']
+        phone = browser.new_page(user_agent='Mozilla/5.0 (Linux; Android 14)',accept_downloads=True)
+        with phone.expect_download(timeout=20000) as scanned:
+            phone.goto(url + '?android=1')
+        assert scanned.value.suggested_filename == manifest['file']
+        assert scanned.value.path().stat().st_size == manifest['bytes']
+        assert phone.url == url and phone.locator('#scan').is_hidden()
+        phone.close()
         (public/'play').mkdir()
         (public/'play/index.html').write_text('web fixture')
         for bad in [dict(manifest,package='cn.whysss.football.usbtrial'),dict(manifest,bytes=10),dict(manifest,file='../foo.apk')]:
@@ -51,6 +59,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
             page.get_by_text('安卓包暂不可用',exact=False).wait_for(timeout=5000)
             page.locator('#play').wait_for(timeout=5000)
             assert page.locator('#apk').get_attribute('href') is None
+            assert page.locator('#scan').is_hidden()
         assert not errors,errors
         print('PASS: four widths, touch, real APK SHA256, disabled iOS, Web link, invalid packages')
     finally:
