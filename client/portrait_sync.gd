@@ -65,6 +65,8 @@ func download(path:String,url:String):
 func fetch(url:String,limit:int) -> PackedByteArray:
 	var req:=HTTPRequest.new()
 	add_child(req)
+	# Web Fetch 已经解压响应，但仍可能保留 Content-Encoding。不要让 Godot 再解压一次。
+	if OS.has_feature("web"):req.accept_gzip=false
 	req.timeout=8
 	req.max_redirects=0
 	req.body_size_limit=limit

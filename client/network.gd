@@ -51,6 +51,8 @@ func _valid_port(value: String) -> bool:
 func send(path: String, data: Dictionary = {}, key := "") -> Dictionary:
 	var req := HTTPRequest.new()
 	add_child(req)
+	# Web Fetch 已经解压响应，但仍可能保留 Content-Encoding。不要让 Godot 再解压一次。
+	if OS.has_feature("web"):req.accept_gzip=false
 	req.timeout = 8
 	req.max_redirects = 0
 	var headers := PackedStringArray(["Content-Type: application/json"])
