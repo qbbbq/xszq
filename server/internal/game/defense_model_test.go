@@ -23,7 +23,7 @@ func TestFrozenDefenseModel(t *testing.T) {
 	check(t, err)
 	var fields map[string]json.RawMessage
 	check(t, json.Unmarshal(raw, &fields))
-	if string(fields["defense_model"]) != "2" || current.Motion == nil || current.Motion.Version != 1 || len(current.Motion.Segments) == 0 || len(current.Motion.Attempts) == 0 {
+	if string(fields["defense_model"]) != "3" || current.Motion == nil || current.Motion.Version != 1 || len(current.Motion.Segments) == 0 || len(current.Motion.Attempts) == 0 {
 		t.Fatal("正式新赛缺少防守记录")
 	}
 	public, err := json.Marshal(current)
@@ -39,6 +39,14 @@ func TestFrozenDefenseModel(t *testing.T) {
 	_, err = playFixture(bad)
 	wantError(t, err, ErrInvalid)
 	fields["rule_version"] = json.RawMessage(`"attributes-v1"`)
+	fields["defense_model"] = json.RawMessage(`2`)
+	v2raw, err := json.Marshal(fields)
+	check(t, err)
+	v2, err := playFixture(v2raw)
+	check(t, err)
+	if v2.Motion == nil || reflect.DeepEqual(v2.Events, current.Events) {
+		t.Fatal("冻结的二代比赛不应切换跑位模型")
+	}
 	fields["defense_model"] = json.RawMessage(`1`)
 	previous, err := json.Marshal(fields)
 	check(t, err)
@@ -55,7 +63,7 @@ func TestFrozenDefenseModel(t *testing.T) {
 	if old.Motion != nil {
 		t.Fatal("缺省版本不应切换模型")
 	}
-	for _, version := range []string{"0", "3", "-1", "65537", "null", `"0"`, "0.5"} {
+	for _, version := range []string{"0", "4", "-1", "65537", "null", `"0"`, "0.5"} {
 		fields["defense_model"] = json.RawMessage(version)
 		data, err := json.Marshal(fields)
 		check(t, err)

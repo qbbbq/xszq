@@ -73,8 +73,8 @@ func TestWeeklyLeagueRun(t *testing.T) {
 	if len(frozen.Report) != 0 {
 		t.Fatal("failed settlement persisted a report")
 	}
-	if string(fields["defense_model"]) != "2" {
-		t.Errorf("before simulating upgrade: want defense_model 2, got %q", fields["defense_model"])
+	if string(fields["defense_model"]) != "3" {
+		t.Errorf("before simulating upgrade: want defense_model 3, got %q", fields["defense_model"])
 	}
 	delete(fields, "defense_model")
 	frozen.Snapshot, err = json.Marshal(fields)

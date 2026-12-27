@@ -110,6 +110,11 @@ func (v *defenseView) zone(i int) defenseTask {
 	}
 	if job.target >= 0 {
 		mark := v.s.pos[job.target]
+		if v.s.runs && v.s.Players[i].Position == "DF" {
+			// Short lead only from current velocity, not from the intended pass.
+			lead := .32*aware(v.values[i].mind) + .12*aware(v.values[i].pressure)
+			mark = mark.add(limited(v.s.velocity[job.target].mul(lead), 2)).field()
+		}
 		goalSide := mark.add(limited(v.net.sub(mark), 1.6))
 		weight := .4 + .4*aware(v.values[i].mind)
 		if v.s.Players[i].SkillRule.Play.Mode == "offball" {

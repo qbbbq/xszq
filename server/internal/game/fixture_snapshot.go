@@ -86,7 +86,7 @@ func freezeWithPolicy(kind string, startedAt int64, seed uint32, teams [2]fixtur
 	s := fixtureSnapshot{Competition: kind, StartedAt: startedAt, Seed: seed, Teams: teams}
 	s.Policy = policy
 	s.RuleVersion = attributeRules
-	s.DefenseModel = 2
+	s.DefenseModel = 3
 	for side, team := range teams {
 		f := team.Formation
 		if team.OwnerID == 0 || team.Club == "" || f.ID == 0 || !f.Enabled {
@@ -142,7 +142,7 @@ func playFixture(raw []byte) (match.Report, error) {
 	if s.RuleVersion != "" && s.RuleVersion != attributeRules {
 		return match.Report{}, ErrInvalid
 	}
-	if s.DefenseModel != 0 && ((s.DefenseModel != 1 && s.DefenseModel != 2) || s.RuleVersion != attributeRules) {
+	if s.DefenseModel != 0 && ((s.DefenseModel != 1 && s.DefenseModel != 2 && s.DefenseModel != 3) || s.RuleVersion != attributeRules) {
 		return match.Report{}, ErrInvalid
 	}
 	var players [14]match.Player
@@ -177,6 +177,9 @@ func playFixture(raw []byte) (match.Report, error) {
 		return match.SimulateWithPolicy(clubs, players, s.Seed, &s.Shape, s.Policy), nil
 	}
 	plans := [2]match.SetPieces{s.Teams[0].SetPieces, s.Teams[1].SetPieces}
+	if s.DefenseModel == 3 {
+		return publicRosterReport(match.SimulateWithRuns(clubs, players, s.Seed, &s.Shape, s.Policy, plans)), nil
+	}
 	if s.DefenseModel == 2 {
 		return publicRosterReport(match.SimulateWithProgression(clubs, players, s.Seed, &s.Shape, s.Policy, plans)), nil
 	}

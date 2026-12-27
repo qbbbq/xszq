@@ -154,6 +154,13 @@ func (s *simulation) trackOffside(a int, kind string) {
 		return
 	}
 	team := a / 7
+	line := s.offsideLine(team)
+	for i := team * 7; i < team*7+7; i++ {
+		s.offside[i] = i != a && float64(1-2*team)*(s.pos[i].x-30) > line
+	}
+}
+
+func (s *simulation) offsideLine(team int) float64 {
 	depth := func(p point) float64 { return float64(1-2*team) * (p.x - 30) }
 	first, second := 0., 0.
 	for i, p := range s.pos {
@@ -166,9 +173,7 @@ func (s *simulation) trackOffside(a int, kind string) {
 			}
 		}
 	}
-	for i := team * 7; i < team*7+7; i++ {
-		s.offside[i] = i != a && depth(s.pos[i]) > max(second, depth(s.ball))
-	}
+	return max(second, depth(s.ball))
 }
 
 func (s *simulation) illegalTouch(i int) bool {

@@ -26,7 +26,7 @@ func goal(team int) point            { return point{float64(60 * (1 - team)), 20
 
 type simulation struct {
 	*game
-	progressiveBuild                   bool
+	progressiveBuild, runs             bool
 	defense                            *defenseUnit // nil preserves the original movement model
 	bonds                              [14][]bondState
 	plans                              [2]SetPieces
@@ -175,6 +175,10 @@ func (s *simulation) step(dt int, target point, receiver int) {
 	if receiver >= 0 {
 		chase[receiver/7] = receiver
 	}
+	line := 0.0
+	if s.runs && s.owner >= 0 {
+		line = s.offsideLine(team)
+	}
 	next := s.pos
 	velocity := s.velocity
 	for i, p := range s.pos {
@@ -257,6 +261,13 @@ func (s *simulation) step(dt int, target point, receiver int) {
 				to.x = target.x - dir*2
 			} else if dir*(to.x-p.x) < 0 {
 				pace = .65
+			}
+		}
+		if s.runs && s.dead == nil && !s.shotInFlight && s.owner >= 0 && i != s.owner {
+			if side == team && i%7 != 0 && s.ms >= s.buildUntil {
+				to, pace = s.supportRun(i, to, pace, line, values[i])
+			} else if side != team && i%7 == 0 && (chase[side] != i || target.dist(goal(team)) >= 5) {
+				to, pace = s.closeAngle(i, to, values[i])
 			}
 		}
 		to = to.field()
@@ -368,6 +379,9 @@ func (s *simulation) decide() {
 		aim := s.pos[best]
 		if !building && smart && s.pos[best].dist(net) < d {
 			aim = aim.add(s.velocity[best].mul(.35)).field()
+			if s.runs {
+				aim = s.leadRun(best, aim, v)
+			}
 		}
 		s.send(best, aim, v, "")
 		return
