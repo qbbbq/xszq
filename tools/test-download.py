@@ -5,6 +5,10 @@ from functools import partial
 from playwright.sync_api import sync_playwright
 
 class QuietHTTP(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        if self.path.endswith('.apk'):
+            self.send_header('Content-Disposition','attachment')
+        super().end_headers()
     def log_message(self, *_):
         pass
 
@@ -17,7 +21,9 @@ assert (packages / manifest['file']).is_file()
 with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     public = pathlib.Path(temp)
     shutil.copytree(root / 'download', public / 'download')
-    shutil.copytree(packages, public / 'packages')
+    (public/'packages').mkdir()
+    for name in ['android.json',manifest['file']]:
+        shutil.copy2(packages/name, public/'packages'/name)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHTTP, directory=temp))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}/download/'
@@ -44,13 +50,27 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         assert download.suggested_filename == manifest['file']
         with download.path().open('rb') as f:
             assert hashlib.file_digest(f,'sha256').hexdigest() == manifest['sha256']
-        phone = browser.new_page(user_agent='Mozilla/5.0 (Linux; Android 14)',accept_downloads=True)
+        phone = browser.new_page(user_agent='Mozilla/5.0 (Linux; Android 14)',accept_downloads=True,has_touch=True,viewport={'width':360,'height':740})
+        phone.goto(url + '?android=1')
+        phone.locator('#apk[href]').wait_for()
+        assert phone.locator('#scan').is_hidden() and phone.locator('#guide').is_visible()
         with phone.expect_download(timeout=20000) as scanned:
-            phone.goto(url + '?android=1')
+            phone.locator('#apk').tap()
         assert scanned.value.suggested_filename == manifest['file']
         assert scanned.value.path().stat().st_size == manifest['bytes']
-        assert phone.url == url and phone.locator('#scan').is_hidden()
         phone.close()
+        wx = browser.new_page(user_agent='Android MicroMessenger/8.0',has_touch=True,viewport={'width':320,'height':680})
+        wx.add_init_script('Object.defineProperty(navigator, "clipboard", {value:undefined});window.AbortController=undefined;')
+        wx.goto(url + '?android=1')
+        wx.locator('#copy').tap()
+        assert '右上角' in wx.locator('#guide').inner_text()
+        assert wx.locator('#address').is_visible() and wx.locator('#address').input_value()==url.replace('/download/','/packages/')+manifest['file']
+        assert wx.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        wx.screenshot(path=str(packages.parent/'scan-phone.png'))
+        wx.add_init_script("const originalFetch=window.fetch;window.fetch=(url,opts)=>url.includes('android.json')?new Promise(()=>{}):originalFetch(url,opts)")
+        wx.reload(wait_until='domcontentloaded')
+        wx.locator('#retry').wait_for(timeout=11000)
+        wx.close()
         (public/'play').mkdir()
         (public/'play/index.html').write_text('web fixture')
         for bad in [dict(manifest,package='cn.whysss.football.usbtrial'),dict(manifest,bytes=10),dict(manifest,file='../foo.apk')]:
