@@ -179,7 +179,7 @@ func shot_folder() -> String:
 func check_card_layout():
 	var card:=popup()
 	expect(root.get_visible_rect().grow(1).encloses(card.get_global_rect()),"hover stays in actual viewport "+str(root.get_visible_rect()))
-	expect(not card.get_global_rect().intersects(ui.music.toggle.get_global_rect()),"hover avoids persistent music control")
+	expect(not ui.music.toggle.visible or not card.get_global_rect().intersects(ui.music.toggle.get_global_rect()),"hover avoids persistent music control")
 	for node in [hover,card]+card.find_children("*","Control",true,false):
 		expect(node.mouse_filter==Control.MOUSE_FILTER_IGNORE,"hover never intercepts input "+node.name)
 		expect(node.tooltip_text.is_empty(),"hover has no nested tooltip "+node.name)
@@ -310,11 +310,8 @@ func check_lifecycle_hover():
 	expect(not showing(),"Resuming after suppression still uses the original delay")
 	await create_timer(0.22).timeout
 	expect(showing(),"Real hover resumes after a new mouse movement and delay")
-	var was_paused:bool=ui.music.player.stream_paused
-	await mouse_button(ui.music.toggle.get_global_rect().get_center())
-	expect(ui.music.player.stream_paused!=was_paused and not showing(),"Real music click remains usable while hovering")
-	await mouse_button(ui.music.toggle.get_global_rect().get_center())
-	expect(ui.music.player.stream_paused==was_paused,"Music state restored after offline input check")
+	expect(not ui.music.toggle.is_visible_in_tree(),"No floating music button during gameplay")
+	await move_to(Vector2(1,1))
 	await visit(b,105)
 	b.hide()
 	await process_frame

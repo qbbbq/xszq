@@ -107,20 +107,24 @@ func audio_setting(panel:Control,key:String,title:String,y:int):
 	control.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	for state in ["normal","hover","pressed"]:control.get_theme_stylebox(state).content_margin_left=24
 	var value:Label=center(control,"",304,0,134,52,19,GOLD,true)
+	var is_music:=key=="BackgroundMusic"
 	var refresh_value:=func():
-		value.text="已开启" if get(key) else "已关闭"
-		value.add_theme_color_override("font_color",Color("8eedab") if get(key) else MUTED)
+		var active:bool=music.enabled if is_music else get(key)
+		value.text="已开启" if active else "已关闭"
+		value.add_theme_color_override("font_color",Color("8eedab") if active else MUTED)
 	refresh_value.call()
 	control.pressed.connect(func():
-		set(key,not get(key))
-		save_game_settings()
+		if is_music:music.set_enabled(not music.enabled)
+		else:
+			set(key,not get(key))
+			save_game_settings()
 		refresh_value.call())
 
 func open_game_settings():
 	if busy or team.is_empty() or layer.get_child_count()>0:return
 	player_hover.dismiss()
 	var shade:=screen_layer(layer,Color("00000099"))
-	var panel:=box(shade,390,148,500,424,Color("24272e"),Color("919aa5"),12)
+	var panel:=box(shade,390,116,500,488,Color("24272e"),Color("919aa5"),12)
 	center(panel,"游戏设置",0,8,500,48,25,GOLD,true)
 	box(panel,24,62,452,1,Color("555b64"))
 	var setting:=button(panel,"自动跳过比赛",28,85,444,54,Callable(),false,true,20)
@@ -136,10 +140,11 @@ func open_game_settings():
 		toggle_match_skip()
 		update.call())
 	center(panel,"正式比赛直接结算，练习赛、演练和回放正常播放。",12,148,476,44,17,MUTED)
-	audio_setting(panel,"match_crowd","球场环境声",201)
-	audio_setting(panel,"match_voice","中文解说",265)
-	dialog_button(panel,"新手引导",55,346,185,48,open_guide).name="ReplayGuide"
-	dialog_button(panel,"完成",260,346,185,48,clear.bind(layer),true)
+	audio_setting(panel,"BackgroundMusic","背景音乐",201)
+	audio_setting(panel,"match_crowd","球场环境声",265)
+	audio_setting(panel,"match_voice","中文解说",329)
+	dialog_button(panel,"新手引导",55,410,185,48,open_guide).name="ReplayGuide"
+	dialog_button(panel,"完成",260,410,185,48,clear.bind(layer),true)
 
 func open_guide():
 	if busy or tab!=0 or team.is_empty():return

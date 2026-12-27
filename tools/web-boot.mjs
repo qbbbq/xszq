@@ -9,6 +9,15 @@ for (const name of ['index.wasm','index.pck']) {
 }
 function boot(versions) {
   const nativeFetch=window.fetch.bind(window)
+  // Autoplay may require an actual user gesture, even while the game is loading.
+  function resumeGameAudio() {
+    const audio=window.clubAudio
+    if(audio && (audio.state==='suspended'||audio.state==='interrupted')) audio.resume().catch(()=>{})
+  }
+  for(const event of ['pointerdown','pointerup','touchend','keydown','click','pageshow']) {
+    window.addEventListener(event,resumeGameAudio,{capture:true,passive:true})
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeGameAudio()})
   const hits=new Set()
   const info=document.getElementById('boot-info')
   const retry=document.getElementById('boot-retry')

@@ -105,9 +105,14 @@ func _switch():
 	if enabled and failed_song:
 		play_song(current)
 		return
-	enabled=not enabled
+	set_enabled(not enabled)
+
+func set_enabled(value:bool):
+	enabled=value
 	if enabled and not player.has_stream_playback():
+		player.stream_paused=false
 		play_from(current)
+		_refresh()
 	else:
 		player.stream_paused=not enabled
 		_refresh()
@@ -153,29 +158,19 @@ func _input(event:InputEvent):
 		if not event.is_pressed():return
 		awaiting_gesture=false
 		# 首次点击喇叭时先解锁 Web Audio，不要同时又把它关掉。
-		if enabled and not event is InputEventKey and toggle.get_global_rect().has_point(event.position):
+		if enabled and toggle.is_visible_in_tree() and not event is InputEventKey and toggle.get_global_rect().has_point(event.position):
 			get_viewport().set_input_as_handled()
 		if enabled and not player.has_stream_playback():play_from(current)
 		_refresh()
 
 func _fit():
 	if not is_inside_tree():return
+	toggle.visible=is_instance_valid(login_panel)
+	if not toggle.visible:return
 	var extent:=get_viewport_rect().size
-	var x:=640+extent.x/2-toggle.size.x-12
-	var y:=360-extent.y/2+9
-	# 窄窗口两侧没有留白，把按钮移至信封右侧。
 	var scale_factor:=minf(extent.x/1150,extent.y/910)
-	if is_instance_valid(login_panel):
-		toggle.scale=Vector2.ONE*scale_factor
-		toggle.position=Vector2(640,360)+(login_panel.position+Vector2(558,4)-Vector2(575,455))*scale_factor
-		return
-	toggle.scale=Vector2.ONE
-	if x<640+570*scale_factor:
-		# 卡片窗口关闭热区从画板 y=42 开始，按钮限定在顶端 40 单位。
-		toggle.scale=Vector2.ONE*scale_factor*0.84
-		x=640+530*scale_factor-toggle.size.x*toggle.scale.x/2
-		y=360-452*scale_factor
-	toggle.position=Vector2(x,y)
+	toggle.scale=Vector2.ONE*scale_factor
+	toggle.position=Vector2(640,360)+(login_panel.position+Vector2(558,4)-Vector2(575,455))*scale_factor
 
 func _refresh():
 	toggle.disabled=enabled and player.stream==null and not online_songs

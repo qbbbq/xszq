@@ -28,16 +28,7 @@ static func texture_for(profile:Dictionary) -> Texture2D:
 				if file.ends_with(".png"):files[file]=ROOT+file
 		if tree:tree.set_meta(FILE_CACHE,files)
 	var key=profile.get("portrait_file")
-	# 原目录中未绑定照片的版本用稳定的原创插画，不借用其他球员的照片。
-	if key is String and key=="face_default.png" and (OS.has_feature("web") or OS.has_feature("android")):
-		var source=str(profile.get("source_id",""))
-		if source!="" and tree:
-			var faces:Dictionary=tree.get_meta(&"club_illustrations",{})
-			if not faces.has(source):
-				if faces.size()>=48:faces.erase(faces.keys()[0])
-				faces[source]=preload("res://assets/portraits/bot_avatar.gd").texture(source.hash())
-				tree.set_meta(&"club_illustrations",faces)
-			if faces[source]:return faces[source]
+	# 未绑定照片的版本沿用原版默认头像。
 	if is_sync(key):
 		var service:=tree.get_first_node_in_group(GROUP) if tree else null
 		if service:return service.synced(key)

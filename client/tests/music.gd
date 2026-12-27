@@ -137,8 +137,16 @@ func exercise(settings: String, unwritable: String) -> bool:
 	for tab in [0,2,3]:
 		ui.show_tab(tab)
 		await process_frame
-		for btn in ui.page.find_children("*","Button",true,false):
-			if btn.is_visible_in_tree() and not check(not btn.get_global_rect().intersects(toggle.get_global_rect()),"页面 %d 按钮与音乐开关重叠：%s"%[tab,btn.text]):return false
+		if not check(not toggle.is_visible_in_tree(),"进入游戏后不应显示悬浮音乐按钮"):return false
+		if tab==0:
+			ui.open_game_settings()
+			var switcher=ui.layer.find_child("BackgroundMusic",true,false)
+			if not check(switcher!=null,"设置中缺少背景音乐"):return false
+			switcher.pressed.emit()
+			if not check(not music.enabled and player.stream_paused,"设置关闭背景音乐"):return false
+			switcher.pressed.emit()
+			if not check(music.enabled and not player.stream_paused,"设置恢复背景音乐"):return false
+			ui.clear(ui.layer)
 	ui.login_screen()
 	root.size=previous_size
 	await process_frame
