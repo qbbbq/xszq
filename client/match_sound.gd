@@ -8,20 +8,18 @@ var stands:=AudioStreamPlayer.new()
 var cheer:=AudioStreamPlayer.new()
 var voice:=AudioStreamPlayer.new()
 var crowd_enabled:=true
-var voice_enabled:=true
+var voice_enabled:=false
 var cursor:=-1
 var next_call:=0
 var priority:=0
 var variants:={}
 var live:=false
-var song:AudioStreamPlayer
-var normal_volume:float
+var music:Control
 
 func setup(host):
 	crowd_enabled=host.match_crowd
 	voice_enabled=host.match_voice
-	song=host.music.player
-	normal_volume=song.volume_db
+	music=host.music
 	for p in [stands,cheer,voice]:
 		p.add_to_group(&"match_sound")
 		add_child(p)
@@ -33,7 +31,9 @@ func setup(host):
 	voice.volume_db=-3
 
 func reset(at:int,opening:bool):
-	stop()
+	_clear_channels()
+	live=false
+	music.match_active(get_instance_id(),true)
 	cursor=-1 if opening else at
 	next_call=0
 	priority=0
@@ -41,13 +41,13 @@ func reset(at:int,opening:bool):
 
 func set_paused(value:bool):
 	for p in [stands,cheer,voice]:p.stream_paused=value
-	if live and is_instance_valid(song):song.volume_db=normal_volume if value else normal_volume-9
+
 
 func update(events:Array,at:int):
 	if not (voice_enabled or crowd_enabled):return
 	if not live:
 		live=true
-		if is_instance_valid(song):song.volume_db=normal_volume-9
+
 		if crowd_enabled:stands.play()
 	if at==cursor:return
 	if at<cursor:
@@ -85,11 +85,14 @@ func _say(key:String):
 	voice.stream=load(path)
 	voice.play()
 
-func stop(natural:=false):
+func _clear_channels():
 	for p in [stands,cheer,voice]:
 		p.stop()
 		p.stream_paused=false
-	if live and is_instance_valid(song):song.volume_db=normal_volume
+
+func stop(natural:=false):
+	_clear_channels()
+	if is_instance_valid(music) and music.is_inside_tree():music.match_active(get_instance_id(),false)
 	if live and natural and voice_enabled:_say("end")
 	live=false
 

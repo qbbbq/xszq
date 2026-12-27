@@ -371,7 +371,7 @@ func render_validated(host,data:Dictionary,is_drill:=false):
 	place(self,summary,0,0,1280,720)
 	refresh_buttons()
 	update_frame()
-	if "match_crowd" in app and (app.match_crowd or app.match_voice):
+	if "match_crowd" in app and elapsed<FINAL:
 		sound=MatchSound.new()
 		add_child(sound)
 		sound.setup(app)

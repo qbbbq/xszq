@@ -22,7 +22,7 @@ var music_settings_path:="user://music.cfg"
 var game_settings_path:="" if OS.has_environment("CLUB_CHECK") else "user://game_settings.cfg"
 var auto_skip_matches:=false
 var match_crowd:=true
-var match_voice:=true
+var match_voice:=false
 var music:Music
 const NAV = ["俱乐部", "球队阵容", "卡片背包", "球员强化"]
 var net := Network.new()
@@ -86,7 +86,7 @@ func load_game_settings():
 	var config:=ConfigFile.new()
 	if not game_settings_path.is_empty() and config.load(game_settings_path)==OK:
 		match_crowd=config.get_value("matches","crowd",true)!=false
-		match_voice=config.get_value("matches","voice",true)!=false
+		match_voice=config.get_value("matches","voice_opt_in",false)==true
 		auto_skip_matches=config.get_value("matches","auto_skip",false)==true
 
 func toggle_match_skip():
@@ -98,7 +98,7 @@ func save_game_settings():
 	var config:=ConfigFile.new()
 	config.set_value("matches","auto_skip",auto_skip_matches)
 	config.set_value("matches","crowd",match_crowd)
-	config.set_value("matches","voice",match_voice)
+	config.set_value("matches","voice_opt_in",match_voice)
 	if config.save(game_settings_path)!=OK:toast("设置未能保存，本次仍然有效",false)
 
 func audio_setting(panel:Control,key:String,title:String,y:int):
@@ -218,6 +218,7 @@ func wait_for_server(value:bool):
 				status.text="网络较慢，正在等待服务器响应…"))
 
 func sign_in(input:Dictionary):
+	music.resume_web_audio()
 	wait_for_server(true)
 	if input.has("manager"):
 		var reg:=await net.send("register",input)
@@ -232,6 +233,7 @@ func sign_in(input:Dictionary):
 		login_form.show_error(reply.error)
 		return
 	net.token=reply.token
+	music.on_login()
 	bag_batch_serial+=1
 	bag_batch_busy=false
 	bag_batch_supported=true

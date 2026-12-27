@@ -11,6 +11,32 @@ var toggle:=Button.new()
 var enabled:=true
 var settings_path:String
 var current:=0
+var active_matches:={}
+
+func resume_web_audio():
+	if not enabled or not OS.has_feature("web"):return
+	var context=JavaScriptBridge.get_interface("clubAudio")
+	if context!=null:
+		if context.state!="running":context.resume()
+		else:awaiting_gesture=false
+
+func on_login():
+	resume_web_audio()
+	_sync_playback()
+
+func match_active(owner_id:int,active:bool):
+	if active:active_matches[owner_id]=true
+	elif not active_matches.erase(owner_id):return
+	_sync_playback()
+
+func _sync_playback():
+	if not enabled or not active_matches.is_empty():
+		player.stream_paused=true
+		return
+	player.stream_paused=false
+	if player.has_stream_playback() or fetching:return
+	if player.stream!=null:player.play()
+	else:play_from(current)
 var login_panel:Control
 var awaiting_gesture:=OS.has_feature("web")
 
@@ -79,7 +105,7 @@ func play_song(index:int):
 			song.data=data
 			if song.get_length()>0:
 				player.stream=song
-				if enabled:player.play()
+				if enabled and active_matches.is_empty():player.play()
 	failed_song=player.stream==null
 	_refresh()
 
@@ -97,7 +123,7 @@ func play_from(index:int):
 		if stream==null or stream.get_length()<=0:continue
 		if stream is AudioStreamMP3 or stream is AudioStreamOggVorbis:stream.loop=false
 		player.stream=stream
-		if enabled:player.play()
+		if enabled and active_matches.is_empty():player.play()
 		break
 	_refresh()
 
@@ -109,13 +135,8 @@ func _switch():
 
 func set_enabled(value:bool):
 	enabled=value
-	if enabled and not player.has_stream_playback():
-		player.stream_paused=false
-		play_from(current)
-		_refresh()
-	else:
-		player.stream_paused=not enabled
-		_refresh()
+	_sync_playback()
+	_refresh()
 	if not settings_path.is_empty():
 		var config:=ConfigFile.new()
 		config.set_value("music","enabled",enabled)
@@ -160,7 +181,7 @@ func _input(event:InputEvent):
 		# 首次点击喇叭时先解锁 Web Audio，不要同时又把它关掉。
 		if enabled and toggle.is_visible_in_tree() and not event is InputEventKey and toggle.get_global_rect().has_point(event.position):
 			get_viewport().set_input_as_handled()
-		if enabled and not player.has_stream_playback():play_from(current)
+		_sync_playback()
 		_refresh()
 
 func _fit():

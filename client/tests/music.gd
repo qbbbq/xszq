@@ -130,6 +130,9 @@ func pause_resume(index: int) -> bool:
 func exercise(settings: String, unwritable: String) -> bool:
 	if not await start_ui(settings): return false
 	if not await advancing(0): return false
+	player.stop()
+	music.on_login()
+	if not await advancing(0):return false
 	var previous_size:=root.size
 	root.size=Vector2i(1280,1000)
 	await process_frame
