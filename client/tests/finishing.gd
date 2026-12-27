@@ -1,7 +1,31 @@
 extends "res://tests/defense_motion.gd"
 
+# Final attributes for two LV30 +1 / +9 samples. The event owns contact time;
+# attributes only change preparation and recovery inside the available window.
+func finishing_windows() -> bool:
+	var windows:=[]
+	for high in [false,true]:
+		var data:=sample_report()
+		data.players[4].attributes={"shooting":309,"strength":228,"control":208} if high else {"shooting":277,"strength":205,"control":187}
+		data.players[7].attributes={"reaction":369,"positioning":276,"handling":276} if high else {"reaction":331,"positioning":248,"handling":248}
+		data.events[11].speed=123 if high else 117
+		var a:=Practice.MatchActions.new()
+		a.build(data,Practice.DefenseTrack.parse(data.motion,data.events))
+		var shot:Dictionary=a.cues[4][4200]
+		var save:Dictionary=a.cues[7][4600]
+		windows.append([shot.start,save.start,save.end])
+		if not require(shot.at==4200 and save.at==4600 and save.start>=shot.at,"保留射门和扑救时刻"):return false
+		data.events[12].ms=4320
+		var b:=Practice.MatchActions.new()
+		b.build(data,Practice.DefenseTrack.parse(data.motion,data.events))
+		if not require(b.active_cue(7,4199).is_empty() and b.cues[7][4320].start==4200,"短距离射门不能提前鱼跃"):return false
+		var contact:=Practice.Motion.sample_timed(data,12,4.32,b)
+		if not require(contact.poses[7].cell==4 and contact.poses[7].contact.distance_to(contact.ball_center)<1,"压缩扑救仍在触球帧接住"):return false
+	return require(windows[1][0]>windows[0][0] and windows[1][1]<windows[0][1] and windows[1][2]<windows[0][2],"射门缩短摆腿、反应提前准备、手控缩短收势")
+
 func run():
 	view.free()
+	if not finishing_windows():return
 	for kind in ["drive","place",""]:
 		var data:=sample_report()
 		data.events[11].speed=130 if kind!="place" else 76

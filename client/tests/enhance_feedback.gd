@@ -1,47 +1,7 @@
 extends SceneTree
-
-class Offline extends "res://network.gd":
-	var team:Dictionary
-	var writes:=[]
-	func send(path:String,data:Dictionary={},_key:="") -> Dictionary:
-		if path=="team":return team.duplicate(true)
-		if path!="actions" or data.kind not in ["enhance","card_max"]:
-			push_error("Unexpected request: "+path)
-			return {"error":"offline","status":400}
-		writes.append(data.duplicate())
-		print("action ",data)
-		for i in 4:await get_tree().process_frame
-		if data.kind=="card_max":
-			team.wallet.coins-=data.expected_cost
-			team.cards[0].growth_level=30
-			team.cards[0].experience=29000
-			return {"kind":"card_max","card_id":data.card_id}
-		var success:bool=writes.size()!=1
-		if success:
-			team.cards[0].level+=1
-			if data.has("material_id"):team.cards.erase(preload("res://roster.gd").find(team.cards,"id",data.material_id))
-			else:team.items[data.item-101].available-=1
-		else:team.items[2].available-=1
-		return {"kind":"enhance","card_id":data.card_id,"level":team.cards[0].level,"success":success,"material_consumed":success,"film_consumed":not success}
-
-class Host extends "res://main.gd":
-	func _ready():
-		setup()
-		add_child(preload("res://card_art.gd").new())
-		music=Music.new()
-		music.settings_path=""
-		add_child(music)
-		add_child(net)
-		layer=Control.new()
-		notice=Control.new()
-		overlay=Control.new()
-		for node in [layer,notice,overlay]:place(self,node,0,0,1280,720)
-		player_hover=PlayerHover.new()
-		player_hover.app=self
-		add_child(player_hover)
-
-var app:=Host.new()
-var net:=Offline.new()
+const Feedback=preload("res://tests/lab_fixture.gd")
+var app:=Feedback.Host.new()
+var net:=Feedback.Offline.new()
 var failures:=0
 
 func _initialize():run.call_deferred()
@@ -52,27 +12,10 @@ func check(ok:bool,msg:String):
 		printerr("FAIL: ",msg)
 
 func button(title:String) -> Button:
-	for b in app.find_children("*","Button",true,false):
-		if b.text==title and b.is_visible_in_tree():return b
-	return null
+	return Feedback.find_button(app,title)
 
 func click(title:String):
-	await process_frame
-	var b:=button(title)
-	check(b!=null,"missing "+title)
-	if not b:return
-	var pos:=b.get_global_rect().get_center()
-	var motion:=InputEventMouseMotion.new()
-	motion.position=pos
-	root.push_input(motion,true)
-	check(root.gui_get_hovered_control()==b,"covered "+title+str(root.gui_get_hovered_control()))
-	for down in [true,false]:
-		var e:=InputEventMouseButton.new()
-		e.button_index=MOUSE_BUTTON_LEFT
-		e.pressed=down
-		e.position=pos
-		root.push_input(e,true)
-	await process_frame
+	await Feedback.press_button(self,app,title,check)
 
 func state(stage:String,enabled:bool,hint:=""):
 	var start:=button("开始强化")
@@ -238,8 +181,16 @@ func run():
 		await click("选择卡片 #1")
 		check(app.selected==0 and not button("开始强化"),"blocked main "+key)
 		net.team.cards[0][key]=null if key=="player_id" else false
+	app.player_hover.dismiss()
+	app.clear(app.layer)
+	app.clear(app.page)
+	await process_frame
 	app.queue_free()
 	await process_frame
 	await process_frame
+	check(not is_instance_valid(app) and not is_instance_valid(net),"released test host")
+	finish.call_deferred()
+
+func finish():
 	if not failures:print("PASS: enhance feedback")
 	quit(1 if failures else 0)

@@ -120,7 +120,7 @@ func (s *Service) Practice(owner uint64) (match.Report, error) {
 	}
 	var raw [4]byte
 	rand.Read(raw[:])
-	return simulateRoster([2]string{x.Club, "海风练习队"}, players, binary.LittleEndian.Uint32(raw[:]), nil, policy, plans)
+	return publicRosterReport(match.SimulatePractice([2]string{x.Club, "海风练习队"}, players, binary.LittleEndian.Uint32(raw[:]), nil, policy, plans)), nil
 }
 
 func practiceRoster(x Snapshot, players *[14]match.Player) error {
@@ -212,5 +212,5 @@ func practiceSavedLineup(x Snapshot, policy match.ConflictPolicy, plans [2]match
 	}
 	var raw [4]byte
 	rand.Read(raw[:])
-	return simulateRoster([2]string{x.Club, "海风练习队"}, players, binary.LittleEndian.Uint32(raw[:]), &shape, policy, plans)
+	return publicRosterReport(match.SimulatePractice([2]string{x.Club, "海风练习队"}, players, binary.LittleEndian.Uint32(raw[:]), &shape, policy, plans)), nil
 }

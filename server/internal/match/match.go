@@ -156,19 +156,33 @@ func SimulateWithDefenseV1(clubs [2]string, players [14]Player, seed uint32, sha
 
 // SimulateWithProgression preserves frozen V1 fixtures while new teams build forward.
 func SimulateWithProgression(clubs [2]string, players [14]Player, seed uint32, shape *Shape, policy ConflictPolicy, plans [2]SetPieces) Report {
-	return simulateFixture(clubs, players, seed, shape, policy, plans, &defenseUnit{trace: &defenseTrace{}}, true, false)
+	return simulateFixture(clubs, players, seed, shape, policy, plans, &defenseUnit{trace: &defenseTrace{}}, fixtureOptions{progressive: true})
 }
 
 // SimulateWithRuns enables attribute-driven movement for newly frozen V3 fixtures.
 func SimulateWithRuns(clubs [2]string, players [14]Player, seed uint32, shape *Shape, policy ConflictPolicy, plans [2]SetPieces) Report {
-	return simulateFixture(clubs, players, seed, shape, policy, plans, &defenseUnit{trace: &defenseTrace{}}, true, true)
+	return simulateFixture(clubs, players, seed, shape, policy, plans, &defenseUnit{trace: &defenseTrace{}}, fixtureOptions{progressive: true, runs: true})
+}
+
+// SimulateWithFinishing keeps V3 movement and records motion for new V4 fixtures.
+func SimulateWithFinishing(clubs [2]string, players [14]Player, seed uint32, shape *Shape, policy ConflictPolicy, plans [2]SetPieces) Report {
+	return simulateFixture(clubs, players, seed, shape, policy, plans, &defenseUnit{trace: &defenseTrace{}}, fixtureOptions{progressive: true, runs: true, balancedSaves: true})
+}
+
+// SimulatePractice uses current saves without enabling extra movement recording.
+func SimulatePractice(clubs [2]string, players [14]Player, seed uint32, shape *Shape, policy ConflictPolicy, plans [2]SetPieces) Report {
+	return simulateFixture(clubs, players, seed, shape, policy, plans, nil, fixtureOptions{balancedSaves: true})
+}
+
+type fixtureOptions struct {
+	progressive, runs, balancedSaves bool
 }
 
 func simulateMatch(clubs [2]string, players [14]Player, seed uint32, shape *Shape, policy ConflictPolicy, plans [2]SetPieces, defense *defenseUnit) Report {
-	return simulateFixture(clubs, players, seed, shape, policy, plans, defense, false, false)
+	return simulateFixture(clubs, players, seed, shape, policy, plans, defense, fixtureOptions{})
 }
 
-func simulateFixture(clubs [2]string, players [14]Player, seed uint32, shape *Shape, policy ConflictPolicy, plans [2]SetPieces, defense *defenseUnit, progressive, runs bool) Report {
+func simulateFixture(clubs [2]string, players [14]Player, seed uint32, shape *Shape, policy ConflictPolicy, plans [2]SetPieces, defense *defenseUnit, opts fixtureOptions) Report {
 	skillRules := "已激活且就绪的技能只为指定动作的本次判定加成。"
 	for i := range players {
 		// Positioning reads play modes before a cast. Locked custom skills must
@@ -201,7 +215,7 @@ func simulateFixture(clubs [2]string, players [14]Player, seed uint32, shape *Sh
 	}
 	for _, p := range players {
 		if p.Attributes != (attributes.Values{}) || len(p.Bonds) > 0 {
-			return (&simulation{game: &g, plans: plans, defense: defense, progressiveBuild: progressive, runs: runs}).run()
+			return (&simulation{game: &g, plans: plans, defense: defense, progressiveBuild: opts.progressive, runs: opts.runs, balancedSaves: opts.balancedSaves}).run()
 		}
 	}
 	for half, whistle := range []string{"halftime", "end"} {

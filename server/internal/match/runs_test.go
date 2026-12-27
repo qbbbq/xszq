@@ -12,7 +12,7 @@ func TestRunsBalance(t *testing.T) {
 }
 func TestRunsReplay(t *testing.T) {
 	play := func(trace *defenseTrace) Report {
-		return simulateFixture(clubs, detailedLineup(), 42, nil, ConflictPolicy{}, [2]SetPieces{}, &defenseUnit{trace: trace}, true, true)
+		return simulateFixture(clubs, detailedLineup(), 42, nil, ConflictPolicy{}, [2]SetPieces{}, &defenseUnit{trace: trace}, fixtureOptions{progressive: true, runs: true})
 	}
 	a := play(&defenseTrace{})
 	checkTrace(t, a)

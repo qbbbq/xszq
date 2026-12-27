@@ -123,34 +123,74 @@ func growth_preview():
 	var q:=int(v.quality)
 	var profile:=R.profile_for(app.team.get("version_profiles"),v.id)
 	var current:=R.preview_growth(profile,q,main,int(main.level))
-	var full:=R.preview_growth(profile,q,main.merged({"growth_level":30,"experience":29000},true),int(main.level))
 	app.player_hover.dismiss()
 	app.clear(app.layer)
 	var shade:Control=app.screen_layer(app.layer,Color("000000aa"))
-	var panel:=box(shade,180,90,920,540,Color("132234"),Color("647e91"),12)
+	shade.z_index=2 # Above the raised GrowthAdvice button on the underlying board.
+	var panel:=box(shade,180,59,920,602,Color("132234"),Color("647e91"),12)
 	panel.name="GrowthPreview"
-	center(panel,"培养预览   ·   %s   +%d"%[v.name,main.level],20,15,880,46,25,YELLOW,true)
+	center(panel,"培养预览   ·   %s   +%d"%[v.name,main.level],20,10,880,46,25,YELLOW,true)
 	var advice:="橙卡及以上适合长期培养，优先投入常用主力。"
 	if BRIDGE.has(q):advice="%s只适合前期补位，建议将金币、强化卡和保护膜留给橙卡及以上。"%BRIDGE[q]
-	center(panel,advice,22,64,876,38,19,Color("ffd599"),true)
-	if current.is_empty() or full.is_empty():
-		center(panel,"当前版本缺少完整基础属性，暂时无法计算成长。",30,193,860,80,20,SILVER)
+	center(panel,advice,22,51,876,38,19,Color("ffd599"),true)
+	if current.is_empty():
+		center(panel,"当前版本缺少完整基础属性，暂时无法计算成长。",30,226,860,80,20,SILVER)
 	else:
-		center(panel,"LV%d → LV30    |    强化不变    |    仅计算卡片自身属性，不含装备和羁绊"%current.growth_level,24,109,872,37,18,SILVER)
-		for group in 5:
-			var y:=156+group*51
-			box(panel,24,y,872,47,Color("21394d") if group%2==0 else Color("192e40"),Color.TRANSPARENT,4)
-			center(panel,R.STAT_NAMES[group],30,y,82,47,19,YELLOW,true)
-			for col in 3:
-				var key:String=R.GROUPS[group][col]
-				var x:=126+col*255
-				var start:int=current.attributes[key]
-				var end:int=full.attributes[key]
-				text(panel,R.ATTR_NAMES[key],x,y,69,47,17,SILVER)
-				center(panel,"%d → %d"%[start,end],x+65,y,122,47,18,LIGHT,true).name="Growth_"+key
-				center(panel,"%+d"%(end-start),x+185,y,60,47,18,Color("7ce5bf"),true)
-		center(panel,"已满级" if current.growth_level>=30 else "一键升满固定消耗 %d 金币，预览不扣费。"%MAX_COST[q],24,415,872,38,18,SILVER)
-	app.dialog_button(panel,"返回研究所",355,469,210,48,app.clear.bind(app.layer),true)
+		growth_controls(panel,profile,q,current)
+	app.dialog_button(panel,"返回研究所",355,533,210,48,app.clear.bind(app.layer),true)
+
+# Index 0 is the original level preview. The other nine options hold LV fixed.
+# Buttons and cells stay in place on touch; none of these callbacks send actions.
+func growth_controls(panel:Control,profile:Dictionary,q:int,current:Dictionary):
+	var card:=main.duplicate()
+	var choices:Array[Button]=[]
+	var cells:={}
+	var heading:Label=center(panel,"",24,150,872,42,18,SILVER)
+	heading.name="GrowthHeading"
+	var note:Label=center(panel,"",24,476,872,40,18,SILVER)
+	note.name="GrowthNote"
+	for group in 5:
+		var y:=201+group*53
+		box(panel,24,y,872,49,Color("21394d") if group%2==0 else Color("192e40"),Color.TRANSPARENT,4)
+		center(panel,R.STAT_NAMES[group],30,y,82,49,19,YELLOW,true)
+		for col in 3:
+			var key:String=R.GROUPS[group][col]
+			var x:=126+col*255
+			text(panel,R.ATTR_NAMES[key],x,y,69,49,17,SILVER)
+			var value:Label=center(panel,"",x+64,y,124,49,18,LIGHT,true)
+			value.name="Growth_"+key
+			var delta:Label=center(panel,"",x+188,y,61,49,18,SILVER,true)
+			delta.name="GrowthDelta_"+key
+			cells[key]=[value,delta]
+	var show_target:=func(target:int):
+		var leveling:=target==0
+		var preview_card:=card.merged({"growth_level":30,"experience":29000},true) if leveling else card
+		var result:=R.preview_growth(profile,q,preview_card,int(card.level) if leveling else target)
+		if result.is_empty():return
+		for i in choices.size():
+			if choices[i].get_meta("chosen",false)!=(i==target):
+				style_filter(choices[i],i==target)
+				choices[i].set_meta("chosen",i==target)
+		var comparison:="LV%d → LV30    |    强化 +%d 不变"%[current.growth_level,card.level] if leveling else "强化 +%d → +%d    |    LV%d 不变"%[card.level,target,current.growth_level]
+		heading.text=comparison+"    |    不含装备和羁绊"
+		for key in cells:
+			var start:int=current.attributes[key]
+			var end:int=result.attributes[key]
+			var label:Label=cells[key][0]
+			var delta:Label=cells[key][1]
+			label.text="%d → %d"%[start,end]
+			delta.text="%+d"%(end-start) if end!=start else "—"
+			delta.add_theme_color_override("font_color",Color("7ce5bf") if end>start else (Color("ffac94") if end<start else SILVER))
+		if leveling:
+			note.text="已满级，可切换强化档位对比。" if current.growth_level>=30 else "一键升满固定消耗 %d 金币，预览不扣费。"%MAX_COST[q]
+		else:
+			note.text="每档增加基础属性的 2%，单项取整。仅作对比，不改变卡片或消耗材料。"
+	choices.append(app.dialog_button(panel,"LV30 预览",24,96,149,48,show_target.bind(0)))
+	center(panel,"强化对比",181,96,107,48,18,YELLOW,true)
+	for level in range(1,10):
+		choices.append(app.dialog_button(panel,"+%d"%level,292+(level-1)*68,96,60,48,show_target.bind(level)))
+	show_target.call(0)
+
 func growth_row(v:Dictionary):
 	var growth:=int(main.get("growth_level",1+floori(main.get("experience",0)/1000.0)))
 	var cost:=int(MAX_COST.get(int(v.get("quality",0)),0))

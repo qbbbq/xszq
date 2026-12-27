@@ -81,7 +81,9 @@ func build(data:Dictionary, parsed:Dictionary):
 					if shot.kind=="shot":
 						cues[i][t].height=shot_height(shot)
 						var lateral:=absf(float(shot.positions[i][1])-float(e.ball[1]))*Track.METRES.y
-						if profiles[i].flying and lateral>=1.5:cues[i][t].finish_style="fly"
+						if profiles[i].flying and lateral>=1.5:
+							cues[i][t].finish_style="fly"
+							cues[i][t].launch_ms=int(shot.ms)
 			"intercept":
 				if e.get("detail")=="block":cue(i,t,"block",n)
 				elif not cues[i].has(t):cue(i,t,"pick",n)
@@ -194,6 +196,8 @@ func time_clips(i:int):
 		var key:String="free" if c.get("free",false) else c.get("pass_pose",c.key)
 		var prepare:float=1.0+profile.prep.get(key,0.0)
 		var recover:float=1.0+profile.recovery.get(key,0.0)
+		# A short flight can be briefer than the keeper’s usual wind-up.
+		if c.has("launch_ms"):lower=maxi(lower,c.launch_ms)
 		c.start=maxi(lower,t+roundi(marks[0]*prepare))
 		c.end=mini(upper,t+roundi(marks[3]*recover))
 		c.follow=mini(t+marks[2],t+maxi(1,(c.end-t)*2/3))

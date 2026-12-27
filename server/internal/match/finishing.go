@@ -6,9 +6,28 @@ import (
 	"strings"
 )
 
-func saveRate(reaction, position, difficulty, kph float64) float64 {
+func rawSaveRate(reaction, position, difficulty, kph float64) float64 {
 	actual := 40 + (difficulty-40)*200/(200+position)
-	return min(.98, max(.02, .75+.003*reaction-.003*actual-.0025*kph))
+	return .75 + .003*reaction - .003*actual - .0025*kph
+}
+
+// Preserve the exact clamp and arithmetic of V0–V3 kickoffs.
+func saveRate(reaction, position, difficulty, kph float64) float64 {
+	return min(.98, max(.02, rawSaveRate(reaction, position, difficulty, kph)))
+}
+
+// Only the ordinary save roll is tapered. Reaction beyond 200 still helps,
+// but tends to 300 effective points. The second knee keeps shot placement
+// and power relevant instead of flattening all four zones at 98%.
+func balancedSaveRate(reaction, position, difficulty, kph float64) float64 {
+	if extra := reaction - 200; extra > 0 {
+		reaction = 200 + 100*extra/(100+extra)
+	}
+	rate := rawSaveRate(reaction, position, difficulty, kph)
+	if extra := rate - .92; extra > 0 {
+		rate = .92 + .06*extra/(.06+extra)
+	}
+	return max(.02, rate)
 }
 
 func (s *simulation) placement(x float64, bonus int, penalty bool) int {
@@ -178,7 +197,11 @@ func (s *simulation) shotFlight(end point, duration, k int, openBlock bool) int 
 func (s *simulation) trySave(a, k, zone, goalBonus int, keeper ability, speed, power float64, penalty, extra bool, name string) bool {
 	block, skill := s.bonus(k, "save")
 	direct := s.directSave(k, skill)
-	chance := saveRate(keeper.reaction, keeper.position, [5]float64{0, 40, 90, 160, 250}[zone], speed)
+	rate := saveRate
+	if s.balancedSaves {
+		rate = balancedSaveRate
+	}
+	chance := rate(keeper.reaction, keeper.position, [5]float64{0, 40, 90, 160, 250}[zone], speed)
 	// Existing save rules encode one percentage point as two bonus points.
 	chance += float64(block) / 200
 	if penalty {

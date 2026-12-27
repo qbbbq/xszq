@@ -27,6 +27,7 @@ func goal(team int) point            { return point{float64(60 * (1 - team)), 20
 type simulation struct {
 	*game
 	progressiveBuild, runs             bool
+	balancedSaves                      bool
 	defense                            *defenseUnit // nil preserves the original movement model
 	bonds                              [14][]bondState
 	plans                              [2]SetPieces
