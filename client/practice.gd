@@ -15,6 +15,11 @@ const NEW_EVENTS={"bond":"羁绊发动","pass_start":"出球","collision":"碰�
 const DETAILS={"near":"近点","far":"远点","center":"中路","edge":"禁区边缘","short":"短角球","touchline":"边线","goal_line":"底线","skill_rebound":"技能补射回传","block":"封堵","pass":"断传","tackle":"抢断"}
 const TEAM_COLORS = [Color("ff7066"),Color("71c6ff")]
 var report:Dictionary
+const Reel=preload("res://match_reel.gd")
+var clips:=[]
+var reel_ready:=false
+var clip_index:=-1
+var clip_cursor:=0.0
 var drill:=false
 var back_to_album:Callable
 var preview_version:=0
@@ -390,6 +395,7 @@ func refresh_buttons():
 	else:
 		app.dialog_button(controls,"返回阵容" if drill else "返回主城",1110,662,144,44,app.show_tab.bind(1 if drill else 0))
 	if elapsed>=FINAL and preview_version==0:
+		if not clips.is_empty():app.dialog_button(controls,"精彩集锦",814,662,147,44,play_clip.bind(0),true).name="Highlights"
 		app.dialog_button(controls,"重播",977,662,115,44,replay,true)
 		return
 	app.dialog_button(controls,"继续" if paused else "暂停",698,662,110,44,toggle_pause).name="PauseButton"
@@ -400,7 +406,13 @@ func refresh_buttons():
 	for state in ["normal","hover","pressed"]:
 		rate.get_theme_stylebox(state).content_margin_left=20
 	center(controls,"×"+String.num(speed).trim_suffix(".0"),894,662,56,44,20,GOLD,true)
-	if preview_version>0:
+	if clip_index>=0:
+		var c:Dictionary=clips[clip_index]
+		var badge:=box(controls,16,22,264,47,Color("101e2cef"),GOLD,6)
+		center(badge,"%d/%d  %s%s"%[clip_index+1,clips.size(),c.label,"  %d km/h"%c.speed if c.speed>0 else ""],0,0,264,47,17,GOLD,true)
+		app.dialog_button(controls,"下一段" if clip_index+1<clips.size() else "结束",977,662,115,44,play_clip.bind(clip_index+1),true)
+		app.dialog_button(controls,"退出集锦",1120,22,134,44,finish)
+	elif preview_version>0:
 		app.dialog_button(controls,"重播技能",977,662,115,44,replay_skill,true).name="ReplaySkillButton"
 	else:app.dialog_button(controls,"跳过",977,662,115,44,finish,true)
 
@@ -442,8 +454,47 @@ static func playback_times(events:Array) -> PackedFloat64Array:
 	times[-1]=FINAL
 	return times
 
+func play_clip(n:int):
+	if n>=clips.size():
+		finish()
+		return
+	clear(summary)
+	clip_index=n
+	clip_cursor=clips[n].start
+	paused=false
+	speed=1.0
+	seek_clip()
+	if track:track.reset(Status.clock_ms(elapsed))
+	if sound:
+		sound.set_paused(false)
+		sound.reset(index,false)
+	refresh_buttons()
+
+func seek_clip():
+	index=clampi(display_times.bsearch(clip_cursor,false)-1,0,display_times.size()-2)
+	var t:=inverse_lerp(display_times[index],display_times[index+1],clip_cursor)
+	t=actions.progress(index,t,false)
+	elapsed=lerpf(report.events[index].get("ms",0),report.events[index+1].ms,t)/1000.0
+	update_frame()
+
+func advance_clip(delta:float):
+	var c:Dictionary=clips[clip_index]
+	var slow:=smoothstep(c.kick-0.4*FULL_MATCH_RATE,c.kick,clip_cursor)*(1.0-smoothstep(c.impact,c.impact+0.45*FULL_MATCH_RATE,clip_cursor))
+	# Very short reports stretch one flight across minutes of normalized time.
+	var step:=delta*speed*FULL_MATCH_RATE*lerpf(1.0,c.slow,slow)
+	if clip_cursor<c.kick:clip_cursor=minf(c.kick,clip_cursor+step)
+	elif clip_cursor<c.impact:
+		var compression:=maxf(1.0,(c.impact-c.kick)/(2.0*FULL_MATCH_RATE))
+		clip_cursor=minf(c.impact,clip_cursor+step*compression)
+	else:clip_cursor+=step
+	if clip_cursor>=c.stop:play_clip(clip_index+1)
+	else:seek_clip()
+
 func advance(delta:float, match_seconds:=false):
 	if paused or elapsed>=FINAL:return
+	if clip_index>=0:
+		advance_clip(delta)
+		return
 	var step:=delta*(FULL_MATCH_RATE if actions else CLOCK_RATE)*speed
 	if match_seconds:elapsed=minf(FINAL,elapsed+delta*speed)
 	elif display_times.is_empty():elapsed=minf(FINAL,elapsed+step)
@@ -544,6 +595,10 @@ func update_frame():
 
 func finish(natural:=false):
 	if summary.get_child_count()>0:return
+	clip_index=-1
+	if not reel_ready and actions and preview_version==0:
+		clips=Reel.build(report,display_times)
+		reel_ready=true
 	if track:track.film.hide()
 	if sound:sound.stop(natural)
 	elapsed=FINAL
@@ -569,6 +624,8 @@ func finish(natural:=false):
 		settle.call()
 
 func replay():
+	clip_index=-1
+	if sound:sound.set_paused(false)
 	if track:track.reset(0)
 	clear(summary)
 	index=0
