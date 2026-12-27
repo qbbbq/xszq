@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"football/internal/cards"
+	"football/internal/match"
 	"gorm.io/gorm"
 )
 
@@ -69,6 +70,92 @@ func TestNationMatchReport(t *testing.T) {
 	check(t, err)
 	if !reflect.DeepEqual(before.Players, after.Players) {
 		t.Fatal("player stats changed")
+	}
+}
+
+func TestNationBaseOnlyLineup(t *testing.T) {
+	db := database(t)
+	svc := New(db, true)
+	owner := register(t, svc, "nationbase")
+	seasons, err := svc.Nations()
+	check(t, err)
+	s := seasons[0]
+	// A bare defender and a forward whose skill only exists in the catalog.
+	forward := catalogInput()
+	forward.Country, forward.Quality = s.Country, int(cards.Purple)
+	defender := forward
+	defender.ID, defender.PlayerID, defender.Code = 9002, 902, "nation-base-cb"
+	defender.Name, defender.Positions = "无技能后卫", []string{"CB"}
+	defender.Skill, defender.SkillLevel = "", nil
+	for _, input := range []CreatePlayerInput{forward, defender} {
+		_, err := svc.CreateCatalogPlayer(input)
+		check(t, err)
+	}
+	s.Players[1], s.Players[6] = defender.ID, forward.ID
+	other := defender
+	other.ID, other.Code = 9003, "nation-base-cb-alt"
+	_, err = svc.CreateCatalogPlayer(other)
+	check(t, err)
+	misplaced := append([]uint64(nil), s.Players...)
+	misplaced[1], misplaced[6] = misplaced[6], misplaced[1]
+	duplicate := append([]uint64(nil), s.Players...)
+	duplicate[2] = other.ID // Different version, same identity, both eligible at CB.
+	for _, players := range [][]uint64{misplaced, duplicate, s.Players[:6]} {
+		bad := s
+		bad.Players = players
+		for _, action := range []string{"save", "publish"} {
+			_, err = svc.SaveNation(action, bad)
+			wantError(t, err, ErrInvalid)
+		}
+	}
+	draft, err := svc.SaveNation("save", s)
+	check(t, err)
+	published, err := svc.SaveNation("publish", draft)
+	check(t, err)
+	state, err := svc.Nation(owner)
+	check(t, err)
+	if state.Season == nil || state.Season.ID != published.ID || len(state.Teams) != 5 {
+		t.Fatal("missing published national team previews")
+	}
+	profiles, err := loadCatalogProfiles(db, defender.ID, forward.ID)
+	check(t, err)
+	for i, team := range state.Teams {
+		level := s.Levels[i]
+		if len(team.Players) != 7 || !team.Squad[0].Active || team.Players[0].Skill == "" {
+			t.Fatalf("difficulty %d: incomplete lineup or lost goalkeeper skill", i+1)
+		}
+		for _, j := range []int{1, 6} {
+			id := s.Players[j]
+			want := profiles[id].BaseAttributes.Growth(30, level.Enhance, 110).Summary()
+			for k, stat := range want {
+				want[k] = stat*(100+level.Percent)/100 + level.Fixed
+			}
+			p, preview := team.Squad[j], team.Players[j]
+			if preview.ID != id || preview.Skill != "" || preview.Stats != want || p.ID != id || p.Stats != want || p.Active || p.Skill != "" || !reflect.DeepEqual(p.SkillRule, match.SkillRule{}) {
+				t.Fatalf("difficulty %d slot %d: invalid base-only preview %+v, player %+v", i+1, j, preview, p)
+			}
+		}
+	}
+	result, err := svc.NationAction(owner, "base-only", "play", published.ID, 1)
+	check(t, err)
+	if result.Report == nil || len(result.Report.Events) == 0 {
+		t.Fatal("missing national match report")
+	}
+	for _, j := range []int{1, 6} {
+		p := result.Report.Players[7+j]
+		if p.ID != s.Players[j] || p.Active || p.Skill != "" || !reflect.DeepEqual(p.SkillRule, match.SkillRule{}) || p.Stats != state.Teams[0].Players[j].Stats {
+			t.Fatalf("slot %d did not play with previewed base abilities: %+v", j, p)
+		}
+		for _, e := range result.Report.Events {
+			if e.Actor == 7+j && e.Skill != "" {
+				t.Fatalf("slot %d cast %q without an enabled skill", j, e.Skill)
+			}
+		}
+	}
+	stored, err := svc.CatalogPlayer(forward.ID)
+	check(t, err)
+	if stored.Skill != forward.Skill || stored.SkillStatus == "implemented" {
+		t.Fatal("national match changed the original catalog skill")
 	}
 }
 

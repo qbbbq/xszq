@@ -38,10 +38,16 @@ export function sameCountry(p: PlayerRecord | undefined, country: string) {
   return !!country.trim() && p?.country?.trim() === country.trim()
 }
 
+export function hasNationSkill(p: PlayerRecord) {
+  return !!p.skill && p.skill_status === 'implemented' && integer(p.skill_level ?? 0, 1, 9)
+}
+export function nationSkillLabel(p: PlayerRecord) {
+  return hasNationSkill(p) ? p.skill : '未配置技能 · 仅基础能力'
+}
+
 export function playerError(p: PlayerRecord, slot: Slot) {
   if (!integer(p.quality, 2, 8) || p.quality === 7) return '需要紫卡及以上'
   if (!p.positions.some(pos => slot.allowed_positions.includes(pos))) return '位置不符'
-  if (!p.skill || p.skill_status !== 'implemented' || !integer(p.skill_level ?? 0, 1, 9)) return '缺少实战技能'
   return ''
 }
 

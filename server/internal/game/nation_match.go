@@ -67,15 +67,6 @@ func buildNation(tx *gorm.DB, s NationSeason, difficulty int) (NationTeam, error
 			return NationTeam{}, ErrInvalid
 		}
 		seen[v.PlayerID] = true
-		if p.Skill == "" || p.SkillRule.ID == "" || p.SkillRule.Live == nil || p.SkillLevel == nil || *p.SkillLevel < 1 || *p.SkillLevel > 9 {
-			return NationTeam{}, ErrInvalid
-		}
-		// Nation skills are already unlocked. Scale activation, not the card
-		// unlock threshold, effect strength or cooldown. Level 9 is full rate.
-		live := *p.SkillRule.Live
-		live.Chance = (live.Chance*level.Skill + 8) / 9
-		p.SkillRule.Live = &live
-		p.SkillRule.Rebound.Chance = (p.SkillRule.Rebound.Chance*level.Skill + 8) / 9
 		base := p.BaseAttributes.Growth(30, level.Enhance, p.GrowthFactor)
 		// Apply the floored five-stat bonus without flattening individual traits.
 		bonus := base.Summary()
@@ -85,9 +76,19 @@ func buildNation(tx *gorm.DB, s NationSeason, difficulty int) (NationTeam, error
 		values := base.Add(attributes.Uniform(bonus))
 		position := map[string]string{"goalkeeper": "GK", "back": "DF", "midfield": "MF", "front": "FW"}[slot.Zone]
 		player := match.Player{ID: v.ID, Name: v.Name, Position: position, Stats: values.Summary(), Attributes: values,
-			Resistance: x.resistance[v.ID], Active: true, Skill: p.Skill, SkillRule: p.SkillRule}
+			Resistance: x.resistance[v.ID]}
+		// Only a compiled, enabled skill belongs in the frozen national lineup.
+		// A description alone must not affect either positioning or skill casts.
+		if rule := x.live[v.ID]; p.Skill != "" && rule.ID != "" && rule.Live != nil && p.SkillLevel != nil && *p.SkillLevel >= 1 && *p.SkillLevel <= 9 {
+			// Nation skills start unlocked. Scale activation, not strength or cooldown.
+			live := *rule.Live
+			live.Chance = (live.Chance*level.Skill + 8) / 9
+			rule.Live = &live
+			rule.Rebound.Chance = (rule.Rebound.Chance*level.Skill + 8) / 9
+			player.Active, player.Skill, player.SkillRule = true, p.Skill, rule
+		}
 		team.Squad[i] = player
-		team.Players = append(team.Players, NationPlayer{ID: v.ID, Name: v.Name, Position: position, Quality: int(v.Quality), Stats: player.Stats, Skill: p.Skill})
+		team.Players = append(team.Players, NationPlayer{ID: v.ID, Name: v.Name, Position: position, Quality: int(v.Quality), Stats: player.Stats, Skill: player.Skill})
 		for _, stat := range player.Stats {
 			team.Rating += stat
 		}

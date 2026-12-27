@@ -4,7 +4,7 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { qualityName } from '../exchange'
 import { formationPlaces } from '../formations/api'
 import { zoneLabel, type Formation, type Place, type Slot } from '../formations/types'
-import { engineSlots, playerError, sameCountry, type Season } from '../nations'
+import { engineSlots, nationSkillLabel, playerError, sameCountry, type Season } from '../nations'
 import { placePlayer, remap } from '../nationPitch'
 import type { PlayerRecord } from '../types'
 import NationFace from './NationFace.vue'
@@ -145,7 +145,7 @@ function start(e:DragEvent,i:number){
         <template v-if="current && slot">
           <strong :style="{color:qualityColors[current.quality]}">{{current.name}}</strong> #{{current.id}} · {{qualityName(current.quality)}}
           <div :class="{warning:!sameCountry(current,season.country)}">国籍：{{current.country || '未填写'}}{{sameCountry(current,season.country)?'':'（不符合活动国家）'}}</div>
-          <div>{{current.positions.join('/')}} · {{current.skill || '无技能'}} <span v-if="current.portrait_default || !current.portrait_file">· 默认头像</span></div>
+          <div>{{current.positions.join('/')}} · {{nationSkillLabel(current)}} <span v-if="current.portrait_default || !current.portrait_file">· 默认头像</span></div>
           <div v-if="playerError(current,slot)" class="warning">{{playerError(current,slot)}}</div>
         </template>
         <template v-else-if="slot">{{season.players[selected]?'资料不可用':'空位'}} · {{zoneLabel(slot.zone)}}</template>

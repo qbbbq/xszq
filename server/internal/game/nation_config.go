@@ -206,7 +206,12 @@ func (svc *Service) SaveNation(action string, s NationSeason) (NationSeason, err
 			if err := validateNationConfig(tx, s); err != nil {
 				return err
 			}
-			if action == "publish" {
+			if action == "save" {
+				// Drafts must respect the same slot and lineup rules as publication.
+				if _, err := buildNation(tx, s, 1); err != nil {
+					return err
+				}
+			} else {
 				if s.End <= now {
 					return ErrInvalid
 				}

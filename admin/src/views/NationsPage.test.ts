@@ -38,10 +38,13 @@ it('次数、单价、五档参数闭区间，仅限整数', () => {
   expect(seasonError({...s,levels:s.levels.slice(1)},slots,players)).toContain('五档')
 })
 
-it('身份去重，禁蓝绿卡、错位和未实现技能；仅发布禁止重叠，允许首尾相接', () => {
+it('身份去重，禁蓝绿卡、错位，允许未配置实战技能；仅发布禁止重叠，允许首尾相接', () => {
   const {s,players} = fixture()
-  for (const patch of [{player_id:32},{quality:1},{quality:7},{positions:['CF']},{skill_level:null},{skill_status:'described' as const}]) {
+  for (const patch of [{player_id:32},{quality:1},{quality:7},{positions:['CF']}]) {
     expect(seasonError(s,slots,new Map(players).set(1,{...players.get(1)!,...patch}))).toBeTruthy()
+  }
+  for (const patch of [{skill:''},{skill_level:null},{skill_status:'described' as const}]) {
+    expect(seasonError(s,slots,new Map(players).set(1,{...players.get(1)!,...patch}))).toBe('')
   }
   const other = {...s,id:9,status:'scheduled' as const}
   expect(seasonError(s,slots,players,[other])).toContain('重叠')

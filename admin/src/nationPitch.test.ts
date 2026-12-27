@@ -30,7 +30,7 @@ describe('remap', () => {
   it('leaves gaps for missing, ineligible or duplicate players', () => {
     expect(remap([2, 99], slots, slots, players)).toEqual([2, 0])
     expect(remap([1, 4], slots, slots, players).filter(Boolean)).toHaveLength(1)
-    const invalid = new Map(players).set(1, { ...versatile, skill_status: 'described' })
+    const invalid = new Map(players).set(1, { ...versatile, quality: 7 })
     expect(remap([1, 0], slots, slots, invalid)).toEqual([0, 0])
   })
 })

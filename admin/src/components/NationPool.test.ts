@@ -63,16 +63,31 @@ it('合并服务端各页后按身份将已上阵的所有版本排在最后，�
   expect(list.mock.calls.map(([q]) => q.page)).toEqual([1, 2])
 })
 
-it('仅展示合格版本，适配取位置交集，分线按所有实际位置筛选', async () => {
+it('展示全部版本，适配取位置交集，分线按所有实际位置筛选', async () => {
   list.mockResolvedValue(result([
     player(1, ['CAM', 'CWP']), player(2, ['RW']), player(3, ['GK']), player(4, ['LB']),
     { ...player(5), quality: 7 }, { ...player(6), skill_status: 'described' },
     { ...player(7), skill_level: null }, { ...player(8), player_id: 0 },
   ]))
-  const { click, ids } = render()
+  const { wrapper, click, ids } = render()
   await flushPromises()
-  expect(ids()).toEqual([1])
-  for (const [label, expected] of [['全部', [1,2,3,4]], ['门将', [3]], ['后卫', [1,4]], ['中场', [1]], ['前锋', [2]]] as const) {
+  expect(wrapper.text()).toContain('7 人')
+  const blue = wrapper.get('[data-id="5"]')
+  expect(blue.attributes('disabled')).toBeDefined()
+  await blue.trigger('dragstart')
+  expect(wrapper.emitted('drag')).toBeUndefined()
+  await wrapper.get('select[aria-label="技能状态"]').setValue('basic')
+  expect(ids()).toEqual([6,7])
+  expect(wrapper.text()).toContain('未配置技能')
+  await wrapper.get('[data-id="6"]').trigger('click')
+  expect(wrapper.emitted('choose')).toHaveLength(1)
+  await wrapper.get('select[aria-label="球员品质"]').setValue('7')
+  expect(ids()).toEqual([])
+  await wrapper.get('select[aria-label="技能状态"]').setValue('live')
+  expect(ids()).toEqual([5])
+  await wrapper.get('select[aria-label="球员品质"]').setValue('0')
+  await wrapper.get('select[aria-label="技能状态"]').setValue('')
+  for (const [label, expected] of [['适配', [1,6,7]], ['全部', [1,2,3,4,5,6]], ['门将', [3]], ['后卫', [1,4,5,6,7]], ['中场', [1]], ['前锋', [2]]] as const) {
     await click(label)
     expect(ids()).toEqual(expected)
   }
@@ -85,12 +100,13 @@ it('请求期间切换目标不重复加载，晚到的结果按最新选择和�
   const { wrapper, ids, click } = render()
   await click('全部')
   await wrapper.setProps({ selected: 1 })
+  await click('适配')
   await wrapper.get('input').setValue('球员2')
   resolve(result([player(21), player(22, ['CF']), player(3, ['CF'])]))
   await flushPromises()
   expect(ids()).toEqual([22])
   await wrapper.setProps({ selected: 0 })
-  expect(ids()).toEqual([21])
+  expect(ids()).toEqual([21,22,3])
   expect(list).toHaveBeenCalledTimes(1)
 })
 

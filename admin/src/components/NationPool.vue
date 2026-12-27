@@ -3,7 +3,8 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { listPlayers } from '../api'
 import { integer, qualityName } from '../exchange'
 import type { Slot } from '../formations/types'
-import { playerError, sameCountry } from '../nations'
+import { qualities } from '../types'
+import { hasNationSkill, nationSkillLabel, playerError, sameCountry } from '../nations'
 import type { PlayerRecord } from '../types'
 import NationFace from './NationFace.vue'
 
@@ -14,7 +15,7 @@ const lines: Record<string, string[]> = {
   门将: ['GK'], 后卫: ['CB', 'LB', 'RB', 'CWP'], 中场: ['CM', 'WM', 'CAM', 'CDM'], 前锋: ['CF', 'LW', 'RW'],
 }
 const filters = ['适配', '全部', ...Object.keys(lines)]
-// 全库先按正式上场规则校验，具体槽位留到本地筛选时再匹配。
+// 只在上阵时限制品质和位置，浏览时保留完整名单。
 const anyPosition: Slot = { slot_id: 0, zone: 'back', place: '', allowed_positions: Object.values(lines).flat() }
 const catalog = shallowRef<PlayerRecord[]>([])
 const loading = ref(false), error = ref('')
@@ -33,31 +34,37 @@ async function load() {
       records.push(...items)
       if (!items.length || records.length >= total) break
     }
-    catalog.value = records.filter(p => integer(p.id) && integer(p.player_id) && !playerError(p, anyPosition))
+    catalog.value = records.filter(p => integer(p.id) && integer(p.player_id))
   } catch (e) {
     error.value = (e as Error).message || '球员库加载失败'
   } finally { loading.value = false }
 }
 onMounted(load)
 
-const keyword = ref(''), filter = ref('适配'), page = ref(1)
+const keyword = ref(''), filter = ref('全部'), page = ref(1)
+const quality = ref(0), skill = ref('')
 const pageSize = 6
 const slot = computed(() => props.slots[props.selected])
 watch([() => props.selected, slot, () => props.country], () => {
   keyword.value = ''
-  filter.value = '适配'
+  filter.value = '全部'
+  quality.value = 0
+  skill.value = ''
   page.value = 1
 })
-watch([keyword, filter], () => { page.value = 1 })
+watch([keyword, filter, quality, skill], () => { page.value = 1 })
 
 const used = (p: PlayerRecord) => props.used.includes(p.player_id)
+const blocked = (p: PlayerRecord) => props.disabled || used(p) || !!playerError(p, anyPosition)
 const fits = (p: PlayerRecord) => !!slot.value && p.positions.some(pos => slot.value.allowed_positions.includes(pos))
 const matches = computed(() => {
   const query = keyword.value.trim().toLowerCase()
   const line = lines[filter.value]
   return catalog.value.filter(p => {
     if (!sameCountry(p, props.country)) return false
-    if (filter.value === '适配' && !fits(p)) return false
+    if (quality.value && p.quality !== quality.value) return false
+    if (skill.value && hasNationSkill(p) !== (skill.value === 'live')) return false
+    if (filter.value === '适配' && (!fits(p) || playerError(p, anyPosition))) return false
     if (line && !p.positions.some(pos => line.includes(pos))) return false
     return !query || p.name.toLowerCase().includes(query) || p.skill.toLowerCase().includes(query)
   }).sort((a, b) => Number(used(a)) - Number(used(b)))
@@ -66,7 +73,7 @@ const pages = computed(() => Math.ceil(matches.value.length / pageSize))
 const visible = computed(() => matches.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 
 function start(event: DragEvent, p: PlayerRecord) {
-  if (props.disabled || used(p)) return event.preventDefault()
+  if (blocked(p)) return event.preventDefault()
   event.dataTransfer?.setData('text/plain', String(p.id))
   emit('drag', p)
 }
@@ -74,8 +81,17 @@ function start(event: DragEvent, p: PlayerRecord) {
 
 <template>
   <section class="nation-pool" aria-label="球员库">
-    <div class="pool-heading"><strong>{{ country }}国家队球员库</strong><small>紫卡及以上</small></div>
+    <div class="pool-heading"><strong>{{ country }}国家队球员库</strong><small>紫卡及以上可上阵</small></div>
     <el-input v-model="keyword" clearable aria-label="搜索球员姓名或技能" placeholder="搜索球员姓名或技能" />
+    <div class="pool-selects">
+      <select v-model="quality" aria-label="球员品质">
+        <option :value="0">全部品质</option>
+        <option v-for="q in qualities" :key="q.value" :value="q.value">{{ q.label }}</option>
+      </select>
+      <select v-model="skill" aria-label="技能状态">
+        <option value="">全部技能状态</option><option value="live">已配置技能</option><option value="basic">未配置技能</option>
+      </select>
+    </div>
     <div class="pool-filters">
       <el-button v-for="label in filters" :key="label" :type="filter === label ? 'primary' : 'default'" :aria-pressed="filter === label"
         @click="filter = label">{{ label }}</el-button>
@@ -86,16 +102,17 @@ function start(event: DragEvent, p: PlayerRecord) {
     <template v-else>
       <div class="pool-list">
         <button v-for="p in visible" :key="p.id" type="button" class="pool-player" :data-id="p.id"
-          :disabled="disabled || used(p)" :draggable="!disabled && !used(p)"
-          :title="`${p.name} #${p.id} · ${qualityName(p.quality)} · ${p.positions.join('/')} · ${p.skill}`"
-          @click="fits(p) && emit('choose', p)" @dragstart="start($event, p)" @dragend="emit('end')">
+          :disabled="blocked(p)" :draggable="!blocked(p)"
+          :title="`${p.name} #${p.id} · ${qualityName(p.quality)} · ${p.positions.join('/')} · ${nationSkillLabel(p)}`"
+          @click="!blocked(p) && fits(p) && emit('choose', p)" @dragstart="start($event, p)" @dragend="emit('end')">
           <NationFace :player="p" />
           <span class="pool-info">
             <b>{{ p.name }} <small>#{{ p.id }}</small></b>
-            <small>{{ p.positions.join('/') }} · {{ p.skill }}</small>
+            <small>{{ qualityName(p.quality) }} · {{ p.positions.join('/') }}</small>
+            <small>{{ nationSkillLabel(p) }}</small>
           </span>
-          <small :class="{ 'pool-ready': !disabled && !used(p) && fits(p) }">
-            {{ used(p) ? '已上阵' : disabled ? '只读' : fits(p) ? '上阵 ＋' : '可拖动' }}
+          <small :class="{ 'pool-ready': !blocked(p) && fits(p) }">
+            {{ playerError(p, anyPosition) || (used(p) ? '已上阵' : disabled ? '只读' : fits(p) ? '上阵 ＋' : '可拖动') }}
           </small>
         </button>
       </div>
@@ -116,6 +133,8 @@ function start(event: DragEvent, p: PlayerRecord) {
 .nation-pool [role=alert] { overflow-wrap: anywhere }
 .pool-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px }
 .pool-filters button, .pool-pages button { padding: 0 6px; font-size: 14px; margin: 0 }
+.pool-selects { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.pool-selects select { min-width: 0; color: inherit; border: 1px solid var(--el-border-color); border-radius: 4px; background: white; padding: 6px }
 .pool-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 6px }
 .pool-player { display: grid; min-width: 0; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; align-items: center; text-align: left; color: inherit; background: white; padding: 7px 8px; border: 1px solid var(--el-border-color); border-radius: 7px; user-select: none }
 .pool-player:enabled:hover, .pool-player:focus-visible { background: var(--el-color-primary-light-9); border-color: var(--el-color-primary) }
