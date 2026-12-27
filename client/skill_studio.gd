@@ -25,13 +25,16 @@ func _ready():
 func apply_packet(raw:String) -> bool:
 	if raw.length()>32768:return false
 	var packet=JSON.parse_string(raw)
-	if not packet is Dictionary or not Plan.number(packet.get("seq"),1,Plan.MAX_ID) or packet.seq==seq:return false
-	if not packet.get("playing") is bool or packet.get("speed") not in [1.0,0.5] or not Plan.number(packet.get("seek_ms"),0,10000):return false
+	if not packet is Dictionary or not Plan.number(packet.get("seq"),1,Plan.MAX_ID):return false
+	var outcome=packet.get("outcome","")
+	if outcome!="" and outcome not in Plan.OUTCOMES:return false
+	if packet.seq==seq and outcome==film.outcome:return false
+	if not packet.get("playing") is bool or packet.get("speed") not in [1.0,0.5] or not Plan.number(packet.get("seek_ms"),0,17000):return false
 	if not Plan.length_ms(packet.get("plan")):return false
-	seq=int(packet.seq)
-	if film.plan!=packet.plan:
+	if film.plan!=packet.plan or film.outcome!=outcome:
 		var actor:=7 if packet.plan.trigger=="save" else (8 if packet.plan.trigger in ["intercept","mark"] else 6)
-		film.start(packet.plan,actor,6 if actor>=7 else (3 if packet.plan.trigger=="pass" else 7))
+		if not film.start(packet.plan,actor,6 if actor>=7 else (3 if packet.plan.trigger=="pass" else 7),outcome):return false
+	seq=int(packet.seq)
 	film.seek(packet.seek_ms)
 	speed=packet.speed
 	playing=packet.playing and film.cursor<film.duration

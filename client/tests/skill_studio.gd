@@ -104,11 +104,98 @@ func run():
 		check(Track.version_of({"id":13,"skill_rule":{"id":key}},9,[],false)=={"custom_801":801,"version_901":901,"blue_white_crown":105,"red_black_soul":301,"version_801x":0,"version_0801":0}[key],"public report "+key)
 	await check_wind_fire(ui)
 	check_outcomes(ui)
-	for mode in ["success","failed","renamed"]:check_match_clock(mode)
+	await check_branches(ui)
+	for mode in ["success","failed","renamed","branch"]:check_match_clock(mode)
 	if fails==0:print("PASS: Skill Studio | 11 scene types, 6 triggers, validation, seek, pause, half speed, replay, end, timing isolation, version/name binding, failed action fallback")
 	quit(1 if fails else 0)
 
 const Practice=preload("res://practice.gd")
+
+func branched() -> Dictionary:
+	var p:=sample()
+	p.name="罗花圈"
+	p.scenes=[scene("approach",1350,"逼近持球队员"),scene("wreath",1900,""),scene("return",480,"回场断球")]
+	p.outcomes={
+		"down":{"ms":2400,"color":"#FFCE54","power":3,"text":"倒地"},
+		"injury":{"ms":4100,"color":"#FE9056","power":4,"text":"受伤"},
+		"exit":{"ms":6100,"color":"#BDA4FF","power":5,"text":"伤退"}}
+	return p
+
+func check_branches(ui:Control):
+	var p:=branched()
+	check(Plan.length_ms(p)==3730,"common time excludes optional tails")
+	for patch in [{"ms":999},{"ms":7001},{"ms":1000.5},{"power":0},{"color":"#xyz123"},{"text":"x".repeat(25)},{"text":"a\nb"},{"odds":50}]:
+		var bad:=branched();bad.outcomes.exit.merge(patch,true)
+		check(Plan.length_ms(bad)==0,"reject branch "+str(patch))
+	for tails in [null,[],{}, {"down":p.outcomes.down}, {"down":p.outcomes.down,"injury":p.outcomes.injury,"exit":null}]:
+		var bad:=branched();bad.outcomes=tails
+		check(not Plan.length_ms(bad),"reject incomplete outcomes")
+	var film:=studio.film
+	var cmd:={"seq":50,"plan":p,"outcome":"","seek_ms":2450,"playing":false,"speed":1}
+	check(studio.apply_packet(JSON.stringify(cmd)) and film.duration==3730 and film.overlay.visible,"public preview")
+	check(film.short_opening and film.overlay.scene.bow_frame(2)==15 and film.wreath_time()==1.35,"short opening")
+	var folder:=OS.get_environment("SKILL_TEST_OUTPUT")
+	for kind in ["down","injury","exit"]:
+		cmd.outcome=kind;cmd.seek_ms=3730
+		check(studio.apply_packet(JSON.stringify(cmd)),"same plan switch "+kind)
+		check(film.duration==3730+p.outcomes[kind].ms and film.in_tail() and film.tail_time()==0 and is_equal_approx(film.wreath_time(),1.83),"contact boundary")
+		film.seek(3729);check(not film.in_tail() and not film.overlay.visible,"last common ms")
+		var at:int=3730+{"down":210,"injury":1200,"exit":3850}[kind]
+		var pixels:=PackedByteArray()
+		for ms in [at,film.duration,2450,at]:
+			film.seek(ms)
+			await process_frame
+			if ms==film.duration:check(is_equal_approx(film.tail_time(),film.TAIL_SECONDS[kind]),"whole tail")
+			if folder!="" and ms==at:
+				await RenderingServer.frame_post_draw
+				var img:=root.get_texture().get_image()
+				if pixels.is_empty():
+					pixels=img.get_data()
+					check(img.save_png(folder.path_join(kind+".png"))==OK,"result screenshot")
+				else:check(pixels==img.get_data(),"seek pixels "+kind)
+	cmd.outcome="";cmd.seek_ms=17000
+	check(studio.apply_packet(JSON.stringify(cmd)) and not film.in_tail() and film.cursor==3730,"switch back to common")
+	cmd.outcome="unknown";cmd.seq=51
+	check(not studio.apply_packet(JSON.stringify(cmd)),"reject branch name")
+	cmd.outcome="exit";cmd.plan=sample()
+	check(not studio.apply_packet(JSON.stringify(cmd)),"no branch on legacy")
+	var other:=sample();other.outcomes=p.outcomes.duplicate(true);other.outcomes.exit.ms=7000
+	for part in other.scenes:part.ms=1250
+	cmd.plan=other;cmd.seek_ms=17001
+	check(not studio.apply_packet(JSON.stringify(cmd)),"seek cap")
+	cmd.seek_ms=17000
+	check(studio.apply_packet(JSON.stringify(cmd)) and film.cursor==17000 and not film.short_opening and film.in_tail(),"10s base plus 7s custom ending")
+	film.seek(13500);check(is_equal_approx(film.tail_time(),3.05),"scaled tail")
+	await process_frame
+	var track:=Track.new();track.bind(ui)
+	var data:={"events":[{"kind":"intercept","ms":1234,"second":1,"actor":8,"target":6,"skill":p.name}],"players":[]}
+	for i in 14:data.players.append({"version_id":801 if i==8 else i+1,"skill":p.name})
+	var row:={"ms":1234,"actor":8,"target":6,"kind":"down"}
+	for rows in [null,[],[{}],[row,row],[row,{"ms":1234,"actor":8,"target":6,"kind":"exit"}]]:
+		if rows!=null:data.contact_results=rows
+		track.prepare([p],data,[],false,0);track.tick(1234,0)
+		check(track.film.duration==3730 and track.film.outcome=="","missing or ambiguous contact")
+	for patch in [{"ms":1235},{"ms":1234.5},{"actor":7},{"target":5},{"kind":"other"}]:
+		data.contact_results=[row.merged(patch,true)]
+		track.prepare([p],data,[],false,0);track.tick(1234,0)
+		check(track.film.outcome=="","mismatched contact")
+	for kind in Plan.OUTCOMES:
+		data.contact_results=[row.merged({"kind":kind},true)]
+		var original:Dictionary=data.duplicate(true)
+		track.prepare([p],data,[],false,0);track.tick(1234,0);track.tick(1235,3.85)
+		check(track.film.outcome==kind and track.film.in_tail() and original==data,"exact result "+kind)
+		track.reset(0);track.tick(1234,0)
+		check(track.film.outcome==kind and track.film.cursor==0,"repeatable replay")
+		track.tick(1300,11);check(not track.film.visible,"live ending hides")
+	data.events.append(data.events[0])
+	track.prepare([p],data,[],false,0);track.tick(1234,0)
+	check(track.film.outcome=="","duplicate cue not assigned twice")
+	track.prepare([],data,[],false,0)
+	check(track.cues.is_empty() and not track.film.visible,"unpublished plan resets old cues")
+	check(film.start(p,4,12,"exit"),"mirrored interception")
+	film.seek(7600);await process_frame
+	check(film.start(sample(),8,6) and film.outcome=="" and not film.short_opening,"reset legacy mode")
+	if fails==0:print("PASS: wreath branch preview + replay, exact contacts, ambiguous fallback, 17s, scaled actions, legacy reset")
 
 func check_wind_fire(ui:Control):
 	var p:=sample()
@@ -212,7 +299,10 @@ func check_match_clock(mode:String):
 	for ev in [["kickoff",0,6,6,""],["intercept",9,8,6,"恶狼扑食"],["end",5400,6,6,""]]:
 		data.events.append({"kind":ev[0],"second":ev[1],"actor":ev[2],"target":ev[3],"skill":ev[4],"positions":spots,"score":[0,0],"ball":[500,300]})
 	var published:=sample()
-	if mode=="failed":
+	if mode=="branch":
+		published=branched();data.events[1].skill=published.name
+		data.contact_results=[{"actor":8,"target":6,"ms":9000,"kind":"exit"}]
+	elif mode=="failed":
 		data.events[1].skill=""
 		data.events[1].dribble_skill=published.name
 		data.players[6].skill_rule.id="custom_106"
@@ -229,11 +319,11 @@ func check_match_clock(mode:String):
 	live.track=Track.new()
 	live.track.bind(live)
 	live.track.prepare([published],live.report,[],false,0)
-	for delta in [0.21,0.08,0.0,0.44,1.9,2.99]:
+	for delta in [0.21,0.08,0.0,0.44,1.9,2.99,5.1]:
 		for view in [baseline,live]:view._process(delta)
 		check(live.elapsed==baseline.elapsed and live.index==baseline.index and live.score.text==baseline.score.text and live.report==baseline.report,"match clock and report")
 		if delta==0.08:
-			check(live.track.film.visible==(mode=="success"),"Practice._process: "+mode)
+			check(live.track.film.visible==(mode in ["success","branch"]),"Practice._process: "+mode)
 			var pos:=live.track.film.cursor
 			live.paused=true;live._process(1.0);live.paused=false
 			check(live.track.film.cursor==pos and live.elapsed==baseline.elapsed,"pause both clocks")

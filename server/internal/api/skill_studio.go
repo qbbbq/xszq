@@ -27,9 +27,10 @@ type studioEdit struct {
 	Plan     game.AnimationPlan `json:"plan" optional:"true"`
 }
 type studioPrompt struct {
-	Prompt string                `json:"prompt"`
-	Mode   string                `json:"mode"`
-	Scenes []game.AnimationScene `json:"scenes"`
+	Outcomes *game.AnimationOutcomes `json:"outcomes,omitempty" optional:"true"`
+	Prompt   string                  `json:"prompt"`
+	Mode     string                  `json:"mode"`
+	Scenes   []game.AnimationScene   `json:"scenes"`
 }
 
 func registerStudio(g *gin.RouterGroup, s *game.Service) {
@@ -94,14 +95,21 @@ func registerStudio(g *gin.RouterGroup, s *game.Service) {
 			adminFail(c, err)
 			return
 		}
-		plan := game.AnimationPlan{Version: 1, SkillID: id, Trigger: skill.Edit.Config.Trigger, Name: skill.Edit.Skill, Scenes: in.Scenes}
-		if len(in.Scenes) > 0 && !plan.Valid() {
+		plan := game.AnimationPlan{Version: 1, SkillID: id, Trigger: skill.Edit.Config.Trigger, Name: skill.Edit.Skill, Scenes: in.Scenes, Outcomes: in.Outcomes}
+		if (len(in.Scenes) > 0 && !plan.Valid()) || (len(in.Scenes) == 0 && in.Outcomes != nil) {
 			directoryError(c, "当前分镜不符合时长或动作限制")
 			return
 		}
 		switch in.Mode {
 		case "local":
 			plan.Scenes = localScenes(in)
+			if len(in.Scenes) == 0 && strings.Contains(in.Prompt, "罗花圈") {
+				plan.Outcomes = &game.AnimationOutcomes{
+					Down:   game.AnimationEnding{MS: 2400, Color: "#FFCC70", Power: 3},
+					Injury: game.AnimationEnding{MS: 4100, Color: "#FF985C", Power: 3},
+					Exit:   game.AnimationEnding{MS: 6100, Color: "#F6D3AB", Power: 3},
+				}
+			}
 		case "ai":
 			cfg := studioSettings()
 			if cfg.endpoint == "" {
@@ -115,13 +123,14 @@ func registerStudio(g *gin.RouterGroup, s *game.Service) {
 				c.AbortWithStatusJSON(429, gin.H{"error": "生成任务繁忙，请稍后重试"})
 				return
 			}
-			plan.Scenes, err = studioModel(c.Request.Context(), cfg, plan, in.Prompt)
+			storyboard, err := studioModel(c.Request.Context(), cfg, plan, in.Prompt)
 			if err != nil {
 				msg := badModel
 				errors.As(err, &msg)
 				c.AbortWithStatusJSON(502, gin.H{"error": string(msg) + "；原分镜未变"})
 				return
 			}
+			plan.Scenes, plan.Outcomes = storyboard.Scenes, storyboard.Outcomes
 		default:
 			adminFail(c, game.ErrInvalid)
 			return
@@ -140,6 +149,9 @@ func localScenes(in studioPrompt) []game.AnimationScene {
 	frames := in.Scenes
 	frame := func(k string, ms int) game.AnimationScene {
 		return game.AnimationScene{Kind: k, MS: ms, Power: 3, Color: "#FCB644"}
+	}
+	if len(frames) == 0 && strings.Contains(p, "罗花圈") {
+		frames = []game.AnimationScene{frame("approach", 1350), frame("wreath", 1900), frame("return", 480)}
 	}
 	if len(frames) == 0 {
 		frames = []game.AnimationScene{frame("approach", 1000), frame("focus", 450), frame("impact", 500), frame("return", 900)}

@@ -117,6 +117,10 @@ func (g *game) applyEffect(source, target int, e Effect, cast *activation) {
 			switch e.Kind {
 			case "injury", "down", "exit":
 				cast.damage = true
+				// Injury may also immobilize the player; it is still one outcome.
+				if cast.contactKind == "" || e.Kind != "down" {
+					cast.contactKind = e.Kind
+				}
 			}
 		}
 		if e.Kind == "exit" {

@@ -68,7 +68,12 @@ func modelFailure(ctx context.Context) studioError {
 	return "模型连接失败，请检查服务端网络与接口配置"
 }
 
-func studioModel(ctx context.Context, cfg studioConfig, plan game.AnimationPlan, prompt string) ([]game.AnimationScene, error) {
+type studioStoryboard struct {
+	Scenes   []game.AnimationScene   `json:"scenes"`
+	Outcomes *game.AnimationOutcomes `json:"outcomes,omitempty" optional:"true"`
+}
+
+func studioModel(ctx context.Context, cfg studioConfig, plan game.AnimationPlan, prompt string) (*studioStoryboard, error) {
 	ctx, cancel := context.WithTimeout(ctx, studioTimeout)
 	defer cancel()
 	if cfg.endpoint == "" {
@@ -77,8 +82,14 @@ func studioModel(ctx context.Context, cfg studioConfig, plan game.AnimationPlan,
 	if plan.Scenes == nil {
 		plan.Scenes = []game.AnimationScene{}
 	}
-	details, _ := json.Marshal(map[string]any{"name": plan.Name, "trigger": plan.Trigger, "scenes": plan.Scenes, "instruction": prompt})
-	body := map[string]any{"model": cfg.model, "messages": []map[string]string{{"role": "system", "content": studioDirection}, {"role": "user", "content": string(details)}}, "response_format": map[string]string{"type": "json_object"}, "max_tokens": 1600}
+	turn := map[string]any{"name": plan.Name, "trigger": plan.Trigger, "scenes": plan.Scenes, "instruction": prompt}
+	direction := studioDirection
+	if plan.Outcomes != nil {
+		turn["outcomes"] = plan.Outcomes
+		direction += `当前含结果动作，请在顶层一并返回 outcomes 对象，完整保留 down 倒地、injury 受伤、exit 伤退。每个结果只有 ms(1000至7000整数)、color、power、text，后三项与分镜规则相同。结果不计入公用镜头时长，未要求改的值保持不变。严禁输出概率和比赛数值。`
+	}
+	details, _ := json.Marshal(turn)
+	body := map[string]any{"model": cfg.model, "messages": []map[string]string{{"role": "system", "content": direction}, {"role": "user", "content": string(details)}}, "response_format": map[string]string{"type": "json_object"}, "max_tokens": 1600}
 	if cfg.deepseek {
 		body["thinking"] = map[string]string{"type": "disabled"}
 	}
@@ -131,14 +142,15 @@ func studioModel(ctx context.Context, cfg studioConfig, plan game.AnimationPlan,
 	if choice.Finish != "" && choice.Finish != "stop" {
 		return nil, badModel
 	}
-	var output struct {
-		Scenes []game.AnimationScene `json:"scenes"`
-	}
+	var output studioStoryboard
 	content := choice.Message.Content
 	d := json.NewDecoder(strings.NewReader(content))
 	d.UseNumber()
 	if strictJSONValue(d, reflect.TypeOf(output), 0) != nil || json.Unmarshal([]byte(content), &output) != nil {
 		return nil, badModel
 	}
-	return output.Scenes, nil
+	if (output.Outcomes != nil) != (plan.Outcomes != nil) || !output.Outcomes.Valid() {
+		return nil, badModel
+	}
+	return &output, nil
 }

@@ -2,16 +2,12 @@ extends Control
 
 const CutIn=preload("res://skill_cutin.gd")
 const Ceremony=preload("res://wreath_ceremony.gd")
-const Art=preload("res://match_art.gd")
-const Camera=preload("res://match_camera.gd")
-const Aftermath=preload("res://wreath_aftermath.gd")
-const START:=1.35
-const CONTACT:=0.48
-const CASTER:=8
-const TARGET:=6
+const Field=preload("res://wreath_field.gd")
+const START:=Field.START
+const CONTACT:=Field.CONTACT
+const CASTER:=Field.CASTER
+const TARGET:=Field.TARGET
 const OUTCOMES:=["离场","受伤","倒地"]
-const SPOTS:=[Vector2(145,378),Vector2(260,292),Vector2(311,482),Vector2(490,229),Vector2(463,458),Vector2(552,555),Vector2(640,378),
-	Vector2(1132,378),Vector2(740,378),Vector2(985,486),Vector2(938,279),Vector2(782,197),Vector2(846,542),Vector2(654,280)]
 var overlay:=CutIn.new()
 var font:=SystemFont.new()
 var paused:=false
@@ -70,35 +66,7 @@ func _unhandled_key_input(event:InputEvent):
 	queue_redraw()
 
 func pose(i:int,t:float) -> Dictionary:
-	var pos:Vector2=SPOTS[i]
-	var face:=1 if i<7 else -1
-	var action:="jog"
-	var cell:=int(t*16+i*5)%12
-	var phase:=t-START
-	var hit:=phase-CONTACT
-	var approach:=clampf(t/(START+CONTACT),0,1)
-	var size_px:=1.25
-	if i==TARGET:
-		pos.x=468+approach*187
-		action="carry"
-		cell=int(approach*47)%12
-	elif i==CASTER:
-		pos.x=829-approach*137
-		pos.y+=31*(1-approach)
-		action="chase"
-		if phase>=0:
-			action="pick"
-			cell=clampi(int(phase/CONTACT*4) if hit<0 else 4+int(hit*16),0,11)
-			if hit>0.5:
-				action="carry"
-				cell=int((hit-0.5)*24)%12
-				pos+=Vector2(-327,-104)*smoothstep(0.5,4.6,hit)
-				if hit>4.6:action="wait"
-	else:
-		if i%7==0:action="guard"
-		else:pos.x+=face*(minf(t,START+CONTACT)-1)*37-clampf(hit-0.45,0,4)*34
-		pos.y+=sin(i+t*1.8)*6
-	return {"point":pos,"anchor":pos,"size":size_px,"action":action,"cell":cell,"facing":face,"distance":t*5}
+	return Field.pose(i,t,CASTER,TARGET)
 
 func caption(text:String,y:float,px:int,color:Color):
 	draw_string_outline(font,Vector2(0,y),text,HORIZONTAL_ALIGNMENT_CENTER,1280,px,6,Color("101327"))
@@ -107,33 +75,7 @@ func caption(text:String,y:float,px:int,color:Color):
 func _draw():
 	var t:=field_time
 	var hit:=maxf(0,t-START-CONTACT) if holder()==CASTER else t-START-CONTACT
-	var f:={"camera":Camera.FULL,"unit":0.625,"poses":[],"second":t,"trail":Vector2.ZERO}
-	var order:=range(14)
-	for i in 14:f.poses.append(pose(i,t))
-	if hit>=0:order.erase(TARGET)
-	order.sort_custom(func(a,b):return f.poses[a].point.y<f.poses[b].point.y)
-	Art.ground(self,f,order)
-	var caster:Vector2=f.poses[CASTER].point
-	var victim:Vector2=f.poses[TARGET].point
-	if hit>=-CONTACT and hit<0.42:
-		var u:=smoothstep(-CONTACT,0.42,hit)
-		for k in 16:
-			var angle:=k*TAU/16+u*3
-			var pos:=caster+Vector2(cos(angle),sin(angle)*0.34)*(24+u*51)
-			draw_circle(pos,4,Color(0.91,0.77,1,1-u))
-	for i in order:Art.player(self,i,f.poses[i])
-	if hit>=0:Aftermath.paint(self,TARGET,victim,hit,outcome,roll_seconds)
-	if hit>=0 and hit<0.68:
-		var u:=hit/0.68
-		for j in 24:
-			var r:=Vector2.from_angle(j*TAU/24)*((42+14*(j%4))*sqrt(u))
-			var at:=Vector2(675,369)+r+Vector2(-17*u,65*u*u)
-			draw_set_transform(at,5*u+j)
-			draw_rect(Rect2(-5,-2,10,5),Color(1,0.95,0.78,1-u))
-		draw_set_transform(Vector2.ZERO)
-	f.ball=victim+Vector2(18+sin(t*14)*3,0) if hit<0 else caster+Vector2(-18-sin(hit*14)*3,0)
-	f.ball_center=f.ball-Vector2(0,5)
-	Art.ball(self,f)
+	Field.paint(self,t,CASTER,TARGET,outcome,roll_seconds)
 	draw_rect(Rect2(0,0,1280,118),Color("101222ea"))
 	caption("防守技能    ·    罗花圈",55,32,Color("ffe4a5"))
 	var message:="蓝方 2 号  ·  逼近持球队员" if hit<0 else "蓝方 2 号  ·  断球"

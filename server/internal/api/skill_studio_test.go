@@ -42,7 +42,7 @@ func TestStudioLifecycle(t *testing.T) {
 	adminCall(t, c.router, "GET", path, "", "", 401)
 	var plan game.AnimationPlan
 	generate := func(prompt, mode string, scenes []game.AnimationScene, want int) {
-		data := call("POST", path+"/generate", studioPrompt{Prompt: prompt, Mode: mode, Scenes: scenes}, want)
+		data := call("POST", path+"/generate", studioPrompt{Prompt: prompt, Mode: mode, Scenes: scenes, Outcomes: plan.Outcomes}, want)
 		if want == 200 {
 			if json.Unmarshal([]byte(data), &plan) != nil || !plan.Valid() {
 				t.Fatal(data)
@@ -51,11 +51,11 @@ func TestStudioLifecycle(t *testing.T) {
 	}
 	generate("罗花圈", "ai", []game.AnimationScene{}, 503)
 	generate("罗花圈", "local", []game.AnimationScene{}, 200)
-	if plan.Scenes[2].Kind != "wreath" {
+	if len(plan.Scenes) != 3 || plan.Scenes[0].MS != 1350 || plan.Scenes[1].Kind != "wreath" || plan.Scenes[1].MS != 1900 || plan.Scenes[2].MS != 480 || plan.Outcomes == nil || plan.Outcomes.Exit.MS != 6100 {
 		t.Fatal(plan)
 	}
 	generate("加蓝色闪电，更强", "local", plan.Scenes, 200)
-	if len(plan.Scenes) != 6 || plan.Scenes[2].Power != 4 || plan.Scenes[3].Color != "#43A9FF" {
+	if len(plan.Scenes) != 4 || plan.Scenes[1].Power != 4 || plan.Scenes[2].Color != "#43A9FF" {
 		t.Fatal(plan)
 	}
 	save := studioEdit{Action: "save", Plan: plan, Prompt: "不能公开的创作说明"}
@@ -65,7 +65,7 @@ func TestStudioLifecycle(t *testing.T) {
 		t.Fatal("draft leaked")
 	}
 	call("PUT", path, map[string]any{"action": "publish", "number": 1, "revision": 1}, 200)
-	if data := live(); !strings.Contains(data, "wreath") || strings.Contains(data, "创作说明") || strings.Contains(data, "operator") {
+	if data := live(); !strings.Contains(data, "wreath") || !strings.Contains(data, `"exit":{"ms":6100`) || strings.Contains(data, "创作说明") || strings.Contains(data, "operator") {
 		t.Fatal(data)
 	}
 	save.Revision = 2
@@ -196,8 +196,11 @@ func TestStudioDeepSeekTurns(t *testing.T) {
 	// Replace the transport destination for this test only, never contact the provider.
 	cfg.endpoint = srv.URL
 	for _, prompt := range []string{"旋风蓄力，火焰射门", "只把火焰改成紫色"} {
-		var err error
-		plan.Scenes, err = studioModel(context.Background(), cfg, plan, prompt)
+		story, err := studioModel(context.Background(), cfg, plan, prompt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan.Scenes = story.Scenes
 		if err != nil || !plan.Valid() {
 			t.Fatal(err)
 		}

@@ -30,6 +30,7 @@ const chips = computed(() => {
   if (c.trigger !== 'mark' && (r.injury || r.exit || r.down)) {
     const targets: Record<string, string> = { keeper: '对方门将', opponent: '对位球员', random: `随机${r.count}名对手` }
     const target = targets[r.target] ?? r.target ?? ''
+    if (r.exclusive) list.push({text:'结果三选一',tone:'blue'})
     if (r.injury) list.push({ text: `${target}受伤 ${r.injury / 100}%`, tone: 'red' })
     if (r.injury > 0 && (r.injury_roll_seconds ?? 0) > 0) list.push({ text: `受伤翻滚 ${r.injury_roll_seconds} 秒`, tone: 'orange' })
     if (r.exit) list.push({ text: `${target}伤退 ${r.exit / 100}%`, tone: 'red' })
