@@ -103,7 +103,7 @@ async function signOut() {
   <AdminLogin v-if="!authenticated" />
   <div v-else class="admin-shell">
     <aside class="sidebar">
-      <div class="brand"><div class="brand-symbol">热</div><div><strong>热血球球<small>换旧版</small></strong><span>后台管理中心</span></div></div>
+      <div class="brand"><div class="brand-symbol">热</div><div><strong>热血球球<small>怀旧版</small></strong><span>后台管理中心</span></div></div>
       <div class="sidebar-label">内容管理</div>
       <nav aria-label="管理菜单">
         <button type="button" class="nav-item" :class="{ active: activeMenu === 'players' }" :aria-current="activeMenu === 'players' ? 'page' : undefined" aria-label="球员信息" title="球员信息" :disabled="switching" @click="switchMenu('players')"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M15 3.13a4 4 0 0 1 0 7.75M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg><span>球员信息</span><span v-if="activeMenu === 'players'" class="nav-indicator"></span></button>
@@ -146,7 +146,7 @@ async function signOut() {
       <CompetitionsPage v-else-if="activeMenu === 'contests'" />
       <NationsPage v-else-if="activeMenu === 'nations'" ref="nationsPage" />
       <KeepAlive><AnnouncementsPage v-if="activeMenu === 'announcements'" /></KeepAlive>
-      <footer class="workspace-footer">热血球球换旧版管理中心 <span v-if="activeMenu === 'teams'">玩家管理 · 可向真实玩家发送球员卡并查看记录</span><span v-else-if="activeMenu === 'wallet'">钱包管理 · 可发放或扣减玩家金币、点券 · 流水只追加</span><span v-else>{{ pageTitle }} · 不直接修改玩家金币与点券</span></footer>
+      <footer class="workspace-footer">热血球球怀旧版管理中心 <span v-if="activeMenu === 'teams'">玩家管理 · 可向真实玩家发送球员卡并查看记录</span><span v-else-if="activeMenu === 'wallet'">钱包管理 · 可发放或扣减玩家金币、点券 · 流水只追加</span><span v-else>{{ pageTitle }} · 不直接修改玩家金币与点券</span></footer>
     </div>
   </div>
 </template>

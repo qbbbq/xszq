@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>热血球球怀旧版 · 烈焰足球</title>
+  <defs>
+    <radialGradient id="leather" cx="33%" cy="23%" r="79%">
+      <stop stop-color="#fff"/><stop offset=".55" stop-color="#fff9eb"/><stop offset=".84" stop-color="#c3def5"/><stop offset="1" stop-color="#7194bf"/>
+    </radialGradient>
+    <linearGradient id="ink" x2=".35" y2="1"><stop stop-color="#254069"/><stop offset="1" stop-color="#060e25"/></linearGradient>
+    <linearGradient id="fire" x1=".1" y1=".9" x2=".85" y2=".15"><stop stop-color="#ce2822"/><stop offset=".4" stop-color="#ff6316"/><stop offset=".78" stop-color="#ffb624"/><stop offset="1" stop-color="#ffeb82"/></linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="249" fill="#09152b"/>
+  <circle cx="256" cy="256" r="237" fill="url(#fire)"/>
+  <circle cx="256" cy="256" r="219" fill="#101e3c"/>
+  <path fill="#ff6531" d="M54 272Q81 141 187 91L157 138Q230 75 342 73L192 281Z"/>
+  <g transform="translate(276 231) rotate(16)">
+    <circle r="179" fill="#09152b"/>
+    <circle r="167" fill="url(#leather)"/>
+    <g fill="url(#ink)" stroke="#09152b" stroke-width="7" stroke-linejoin="round">
+      <path d="M0-64 61-20 38 52-38 52-61-20Z"/>
+      <path transform="rotate(0)" d="M0-64V-115M0-115 -47-144 -37-163Q0-172 37-163L47-144ZM47-144Q86-121 122.4-89.2"/>
+      <path transform="rotate(72)" d="M0-64V-115M0-115 -47-144 -37-163Q0-172 37-163L47-144ZM47-144Q86-121 122.4-89.2"/>
+      <path transform="rotate(144)" d="M0-64V-115M0-115 -47-144 -37-163Q0-172 37-163L47-144ZM47-144Q86-121 122.4-89.2"/>
+      <path transform="rotate(216)" d="M0-64V-115M0-115 -47-144 -37-163Q0-172 37-163L47-144ZM47-144Q86-121 122.4-89.2"/>
+      <path transform="rotate(288)" d="M0-64V-115M0-115 -47-144 -37-163Q0-172 37-163L47-144ZM47-144Q86-121 122.4-89.2"/>
+    </g>
+    <path fill="#fff" opacity=".35" d="M-140-52Q-112-141-28-150Q-87-129-140-52Z"/>
+  </g>
+  <path fill="url(#fire)" stroke="#09152b" stroke-width="10" stroke-linejoin="round" d="M22 243Q66 304 157 321L87 263Q220 354 383 313L337 354Q410 333 470 269Q429 414 257 455L303 412Q113 440 22 243Z"/>
+  <path fill="#fff4ac" d="M161 311Q247 349 363 322L317 363Q382 353 444 302Q398 365 265 385L304 351Q222 350 161 311Z"/>
+  <path fill="#ffbc38" d="M62 301Q115 359 222 378L174 382Q114 366 62 301Z"/>
+</svg>

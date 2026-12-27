@@ -2,15 +2,17 @@
 
 适用于已有游戏，不初始化 MySQL，不改宝塔面板，不把项目根目录暴露在网站上。**部署前须在线确认实际目录、CPU、服务名、端口与反向代理，不能只按仓库示例猜测。** 示例假定 `football.whysss.cn`、Linux amd64、`football.service`、`127.0.0.1:28186`。宝塔管理端口不是 SSH 端口。若实机不符，先调整接收端和站点配置并演练。
 
-## 仅预告阶段（已接入）
+## 正式网站与预告模式
 
-游戏域名扩展目录使用单独的 `football-download-preview.conf`（[预告规则](preview.nginx.conf)）。只提供 [预告 HTML](../download/preview.html) 作为 `/download/index.html`、样式与足球插图三项。此时未开通包下载或网页游戏，静态基线不含服务端。尚未安装兼容服务基线前保持自动发布关闭。不要把含 APK 的下载站压缩包当预告页上传。工作流默认使用预告页，只有仓库变量 `FOOTBALL_DOWNLOAD_MODE=open` 才打包正式下载页；需要同时按授权调整 Nginx 规则。自动部署服务与公开 APK 是两件事。
+[网页游戏](https://football.whysss.cn/play/) 与 [安卓版下载页](https://football.whysss.cn/download/) 共用 [正式规则](football.nginx.conf)，仅替换游戏域名独立扩展文件的内容，不叠加 [预告规则](preview.nginx.conf)。要求 Nginx 支持 gzip_static。设置仓库变量 `FOOTBALL_DOWNLOAD_MODE=open` 后由 main 构建正式首页、足球图标和脚本。切换前将正式签名 APK 和清单单独上传并校验。iOS 暂不开放。
+
+要恢复预告页，改为 `preview` 并重新运行 main 工作流；当新版本不含 `public/download/site.js` 时，正式规则同步关闭网页游戏、清单和 APK。修改变量本身不会改变正在运行的版本。不要上传包含私有资源的本地目录。
 
 ### 现有开发服的限量升级
 
 仅适用于道具版本 2、权限完整（101–109 或 101–111）、已有新手配置的开发服。经确认停服并禁止写入后，运行新版本的 `football -upgrade-starter -offline`，不执行全库 `-migrate`。新增点券字段默认 0、补齐两个道具权限，不改已有交易开关。MySQL 的加列和插入权限不是同一个事务；加列成功但后续失败时先检查再重试。没有备份时不保证还原，不能假定旧程序能读取扩展后的权限表。以下生产环境常规备份建议不代表开发服已执行。
 
-以后获准开放完整版时，应备份并**替换**预告规则，不能把两套含同名 location 的配置同时启用。启用前在正式域名检查服务器兼容性，分别确认是否允许开放 APK、网页版和自动发布。测试 Nginx 配置后平滑重载，失败则恢复原规则。正式构建使用独立的 [下载 HTML](../download/index.html)。
+仅在首次安装或站点规则变化时执行 Nginx 配置检查与平滑重载。常规更新通过工作流切换当前版本。
 
 ## 发布范围
 
@@ -32,6 +34,6 @@
 ## 安卓与下载站
 
 - 本机保留原证书和 DPAPI 保护的口令。每次在 [导出预设](../client/export_presets.cfg) 的 `Football Android` 中同时递增 `version/code` 和 `version/name`，同步更新导出文件名。使用干净已审核的源码，在项目根运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\export-android.ps1`；打包会读取未被忽略的客户端文件，先检查工作区。不使用 `-CreateKey`，不可用新密钥覆盖旧包。
-- 运行 `python tools/test-download.py`（Python 3.11+、Playwright、Chrome）。在 `release-football-cn/packages` 找到版本化 APK 与 `android.json`。验证应用 ID `cn.whysss.football`、正式证书和 SHA-256。将版本化 APK 先上传至 `/srv/football-web/packages/`，验证服务端文件摘要与清单、实际下载大小均一致，再将清单在同目录原子替换为 `android.json`。只公开这两类文件；保留上一版 APK 和清单备份。不要上传密钥、临时导出目录或 USB 包。正式版当前保留原应用名「热血球球换旧版」。
+- 运行 `python tools/test-download.py`（Python 3.11+、Playwright、Chrome）。在 `release-football-cn/packages` 找到版本化 APK 与 `android.json`。验证应用 ID `cn.whysss.football`、正式证书和 SHA-256。将版本化 APK 先上传至 `/srv/football-web/packages/`，验证服务端文件摘要与清单、实际下载大小均一致，再将清单在同目录原子替换为 `android.json`。只公开这两类文件；保留上一版 APK 和清单备份。不要上传密钥、临时导出目录或 USB 包。正式版当前保留原应用名「热血球球怀旧版」。
 - 独立静态包中 `download/` 对应 `/srv/football-web/live/current/public/download/`（在首次基线准备时安装），`packages/` 对应 `/srv/football-web/packages/`，不能把两者一起解压到现有站点根目录。以后发布代码只更新 `download/`，不会删除已发布 APK。若只上线下载站，可将 `download/` 放在单独的静态根目录并只修改对应的 Nginx `root`，无需重启游戏；首次自动发布前再切换到统一目录。
 - 验收：HTTPS 打开 `/download/`，安卓真机实际下载、核对大小及签名，iOS 无下载链接；`/play/` 进入登录，`index.wasm` 响应 `application/wasm`，`/v1/wallet` 未登录为 401。只有 APK 的 HEAD 与清单大小一致才会显示可下载。检查旧版更新、新账号注册与登录时只使用专用测试账号。

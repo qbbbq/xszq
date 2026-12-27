@@ -2,7 +2,7 @@ extends "res://art_board.gd"
 
 const CITY = preload("res://assets/login_wide.png")
 const FRAME = preload("res://assets/bag_panel.png")
-const CREST = preload("res://assets/crest.svg")
+const LOGO = preload("res://assets/football_logo.png")
 const CAPTIONS = {"Username":"账号", "Password":"密码", "Manager":"经理人昵称", "Club":"俱乐部名称"}
 
 var fields:Dictionary={}
@@ -17,9 +17,9 @@ func render(host,register:bool,lineup_a:bool):
 	var online:bool=not app.net.address.begins_with("http://127.0.0.1:")
 	preview=register and lineup_a and not online
 	scenery(CITY,Color("babdc7"))
-	image(board,CREST,352,28,91,102)
+	image(board,LOGO,344,24,102,102)
 	var title:Label=center(board,"热血球球",445,22,244,106,56,Color("ffdf81"),true)
-	var edition:Label=center(board,"换旧版",689,48,108,80,30,Color("ffdf81"),true)
+	var edition:Label=center(board,"怀旧版",689,48,108,80,30,Color("ffdf81"),true)
 	for label in [title,edition]:
 		label.add_theme_color_override("font_outline_color",Color("1a110b"))
 		label.add_theme_constant_override("outline_size",10 if label==title else 6)

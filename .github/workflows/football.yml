@@ -46,10 +46,16 @@ jobs:
           node --check download/site.js
           python3 -m unittest discover -s deploy -p 'test_*.py'
           bash deploy/build-web.sh
+          # The live Nginx has gzip_static but not ngx_brotli.
+          for ext in wasm js pck; do
+            file="bundle/public/play/index.$ext"
+            gzip -6 -n -c "$file" > "$file.gz"
+            gzip -t "$file.gz"
+          done
           mkdir -p bundle/public/download
           cp download/{site.css,match.svg} bundle/public/download/
           if [[ "$DOWNLOAD_MODE" == 'open' ]]; then
-            cp download/{index.html,site.js} bundle/public/download/
+            cp download/{index.html,site.js,logo.svg} bundle/public/download/
           else
             cp download/preview.html bundle/public/download/index.html
           fi

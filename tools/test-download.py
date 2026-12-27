@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
             page.goto(url)
             page.locator('#apk[href]').wait_for(timeout=5000)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert '热血球球怀旧版' in page.title() and page.locator('.brand').inner_text() == '热血球球怀旧版'
+            assert page.locator('.brand img').evaluate('img => img.naturalWidth > 0')
             assert page.locator('#play').is_hidden()
             assert page.locator('.ios').get_attribute('href') is None
             assert manifest['version'] in page.locator('#version').inner_text()
