@@ -50,7 +50,7 @@ async function manual(file:string,pair?:PortraitPair){
     <div class="photos">
       <div v-for="(row,i) in rows" :key="i" class="photo">
         <input type="checkbox" :aria-label="`选择${row.name}头像`" :value="i" v-model="checked" :disabled="busy||!ready.includes(i)" @change="approved=false">
-        <img v-if="saved[i] || match(row)?.preview" :src="saved[i]?`/v1/portraits/${saved[i]}`:match(row).preview" alt="">
+        <img v-if="saved[i] || match(row)?.preview" :src="saved[i]?`/admin/media/portraits/${saved[i]}`:match(row).preview" alt="">
         <span v-else>{{match(row)?.status || '待补充'}}</span>
         <div><strong>{{row.name}}</strong> · {{row.country}}
           <div v-if="saved[i]">{{importing?'已加入候选':'已保存'}}</div>

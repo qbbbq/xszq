@@ -12,7 +12,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     fs: { allow: ['.', '../client/assets/portraits', '../client/assets/pitch.png'] },
-    proxy: { '/admin/api': `http://127.0.0.1:${port}`, '/v1/portraits/': `http://127.0.0.1:${port}` },
+    proxy: { '/admin/api': `http://127.0.0.1:${port}`, '/admin/media/': `http://127.0.0.1:${port}` },
   },
   test: {
     environment: 'jsdom',

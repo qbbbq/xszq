@@ -40,7 +40,7 @@ async function open() {
 
 it('商城缩略图、精确版本与来源；未入池可保存草稿，不能发布', async () => {
   const { view, click, set, button, puts } = await open()
-  expect(view.get('img').attributes('src')).toBe(`/v1/portraits/${sources[0].portrait_file}`)
+  expect(view.get('img').attributes('src')).toBe(`/admin/media/portraits/${sources[0].portrait_file}`)
   expect(view.text()).toContain('橙卡商城 · 单人 0.625%')
   await click('编辑')
   expect(view.get('[name=key]').attributes('disabled')).toBeDefined()

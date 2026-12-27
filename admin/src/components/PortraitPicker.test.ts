@@ -94,9 +94,13 @@ it.each([{file:pair.original},{file:pair.card,pair}])('单图或双图重制均�
   const fetch=vi.spyOn(window,'fetch').mockResolvedValueOnce(Response.json(source))
   const w=mount(PortraitPicker,{props:{...props,versionId:9001,...saved},global:{plugins:[ElementPlus],stubs:{teleport:true}}})
   await flushPromises()
+  if (!saved.pair) {
+    expect(w.get('img[alt="当前已同步头像"]').attributes('src')).toBe('/admin/media/portraits/' + pair.original)
+    expect(w.get('button.el-button--primary').attributes('disabled')).toBeDefined()
+  }
   await w.get('[data-test=reuse]').trigger('click');await flushPromises()
-  expect(fetch).toHaveBeenCalledWith(`/v1/portrait-credits/${pair.original}`)
-  expect(loadPortrait).toHaveBeenCalledWith(`/v1/portraits/${pair.original}`)
+  expect(fetch).toHaveBeenCalledWith(`/admin/media/portrait-credits/${pair.original}`)
+  expect(loadPortrait).toHaveBeenCalledWith(`/admin/media/portraits/${pair.original}`)
   expect(cropPortrait).not.toHaveBeenCalled()
   expect(findPortrait).not.toHaveBeenCalled()
   render.mockReturnValueOnce('data:image/png;base64,Yg==')
@@ -185,7 +189,7 @@ it('本地制作卡绘，改变裁剪或抠除选项时废弃旧候选和确认�
 it('已保存配对只切换，不重复生成、外查或上传，切人清除配对', async () => {
   const w = mount(PortraitPicker, {props:{...props,versionId:9001,pair,file:pair.original},global:{plugins:[ElementPlus],stubs:{teleport:true}}})
   await flushPromises()
-  expect(w.get('[data-test=card-preview] img').attributes('src')).toBe(`/v1/portraits/${pair.original}`)
+  expect(w.get('[data-test=card-preview] img').attributes('src')).toBe(`/admin/media/portraits/${pair.original}`)
   expect(w.find('[data-test=cutout]').exists()).toBe(false)
   await w.get('[data-test=card-choice]').trigger('click')
   await w.get('button.el-button--primary').trigger('click')

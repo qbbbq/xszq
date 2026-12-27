@@ -5,7 +5,7 @@ const props = defineProps<{player: Pick<PlayerRecord, 'portrait_file'> & Partial
 const files = import.meta.glob<string>('../../../client/assets/portraits/*.png', { eager:true, import:'default', query:'?url&no-inline' })
 const portrait = computed(() => !props.player.portrait_default && props.player.portrait_file !== 'face_default.png'
   ? /^sync_[a-f0-9]{64}\.png$/.test(props.player.portrait_file)
-    ? `/v1/portraits/${props.player.portrait_file}`
+    ? `/admin/media/portraits/${props.player.portrait_file}`
     : files[`../../../client/assets/portraits/${props.player.portrait_file}`] : '')
 const fallback = files['../../../client/assets/portraits/face_default.png']
 function useDefault(event:Event){

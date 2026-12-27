@@ -31,8 +31,8 @@ const imported = ref(false)
 let edits:Int8Array|undefined
 const choice = ref<'original' | 'card'>('original')
 const paired = computed(() => props.versionId !== undefined)
-const originalSrc = computed(() => stored.value ? `/v1/portraits/${stored.value.original}` : preview.value)
-const cardSrc = computed(() => stored.value ? `/v1/portraits/${stored.value.card}` : card.value)
+const originalSrc = computed(() => stored.value ? `/admin/media/portraits/${stored.value.original}` : preview.value)
+const cardSrc = computed(() => stored.value ? `/admin/media/portraits/${stored.value.card}` : card.value)
 const selectedSrc = computed(() => choice.value === 'card' ? cardSrc.value : originalSrc.value)
 const qualityColor = computed(() => qualities.find(q => q.value === props.quality)?.color ?? '#268367')
 const ready = computed(() => {
@@ -77,7 +77,7 @@ watch([image, zoom, x, y], () => {
   if (!image.value) return
   invalidateCard()
   try {
-    preview.value = existing.value ? `/v1/portraits/${existing.value}` : cropPortrait(image.value, zoom.value, x.value, y.value)
+    preview.value = existing.value ? `/admin/media/portraits/${existing.value}` : cropPortrait(image.value, zoom.value, x.value, y.value)
     error.value = ''
   } catch {
     preview.value = ''
@@ -151,13 +151,13 @@ async function select(input?: PortraitSource | null | File | 'existing') {
   try {
     if (input === 'existing' && canReuse.value) {
       const file = reusableFile.value
-      const response = await fetch(`/v1/portrait-credits/${file}`)
+      const response = await fetch(`/admin/media/portrait-credits/${file}`)
       if (!response.ok) throw new Error('无法读取原图署名，请重试')
       const {source, author, license} = await response.json()
       if (current !== version) return
       if (![source, author, license].every(v => typeof v === 'string' && v.trim())) throw new Error('原图署名或许可不完整')
       existing.value = file
-      match.value = {source, author, license, name:props.name, url:`/v1/portraits/${file}`}
+      match.value = {source, author, license, name:props.name, url:`/admin/media/portraits/${file}`}
     } else if (input === 'existing') return
     else if (input instanceof File) {
       if (!['image/png', 'image/jpeg'].includes(input.type)) throw new Error('请选择 PNG 或 JPEG 图片')
@@ -247,6 +247,10 @@ async function save() {
         <el-button :disabled="saving" @click="select()">联网匹配</el-button>
       </div>
       <small>本地图片仅在浏览器处理，不发给第三方。点击联网匹配才向外部图库查询姓名或编号。</small>
+      <div v-if="canReuse && !stored && !image && !loading" class="current-photo">
+        <img :src="`/admin/media/portraits/${reusableFile}`" alt="当前已同步头像" width="96" height="96">
+        <span>当前已同步头像</span>
+      </div>
       <el-button v-if="canReuse" data-test="reuse" :disabled="saving || loading" @click="select('existing')">使用已同步原片制作 B 版</el-button>
       <div v-if="loading" role="status">正在加载头像…</div>
       <div v-if="match" class="credits">
@@ -321,6 +325,8 @@ async function save() {
 
 <style scoped>
 .picker, .controls, .manual, .actions { display: grid; gap: 12px; min-width: 0; }
+.current-photo { display:flex; gap:12px; align-items:center }
+.current-photo img { object-fit:contain; border-radius:8px; background:#eff4f1 }
 .picker { grid-template-columns: minmax(0,1fr); }
 .local { font-weight: 600; flex-wrap: wrap; }
 small { color: var(--el-text-color-secondary); line-height: 1.5; }

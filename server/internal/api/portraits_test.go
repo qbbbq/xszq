@@ -68,6 +68,11 @@ func TestPortraitSync(t *testing.T) {
 	if string(credits) != `{"source":"https://example.org/来源","author":"摄影者","license":"CC BY 4.0"}` {
 		t.Fatal(string(credits))
 	}
+	image := adminCall(t, c.router, "GET", "/admin/media/portraits/"+file, "", "", 200)
+	meta := adminCall(t, c.router, "GET", "/admin/media/portrait-credits/"+file, "", "", 200)
+	if string(image) != string(data) || string(meta) != string(credits) {
+		t.Fatal("admin portrait or credits differ from game data")
+	}
 	missing := "sync_" + strings.Repeat("0", 64) + ".png"
 	adminCall(t, c.router, "GET", "/v1/portraits/"+missing, "", "", 404)
 	adminCall(t, c.router, "GET", "/v1/portrait-credits/face_default.png", "", "", 404)

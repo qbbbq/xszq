@@ -42,7 +42,7 @@ describe('球员信息列表', () => {
     const wrapper=open(); await flushPromises()
     const images=wrapper.findAll('.player-name-cell img')
     expect(images).toHaveLength(3)
-    expect(images[0].attributes('src')).toBe('/v1/portraits/' + portrait)
+    expect(images[0].attributes('src')).toBe('/admin/media/portraits/' + portrait)
     await images[0].trigger('error')
     for(const image of images) expect(image.attributes('src')).toContain('face_default.png')
     wrapper.unmount()

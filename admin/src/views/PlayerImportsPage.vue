@@ -158,7 +158,7 @@ manual,jp-001,2026-06-12,示例球员,日本,示例俱乐部,CM|CAM,78,false,76,
           <el-table-column width="54"><template #default="{row}"><el-checkbox v-model="row.included" :aria-label="`选择${row.name}`" @change="invalidate"/></template></el-table-column>
           <el-table-column v-if="canUpload" label="头像" width="90"><template #default="{row}">
             <button type="button" class="portrait-button" :aria-label="`设置${row.name}头像`" @click="portraitRow=row">
-              <img v-if="row.portrait_file || match(row)?.preview" :src="row.portrait_file?`/v1/portraits/${row.portrait_file}`:match(row)?.preview" width="44" height="44" alt="">
+              <img v-if="row.portrait_file || match(row)?.preview" :src="row.portrait_file?`/admin/media/portraits/${row.portrait_file}`:match(row)?.preview" width="44" height="44" alt="">
               <small>{{row.portrait_file?'已审核':match(row)?.status || '上传'}}</small>
             </button>
           </template></el-table-column>
