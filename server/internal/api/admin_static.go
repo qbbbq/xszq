@@ -107,6 +107,11 @@ func registerStudioWeb(r *gin.Engine, dir string) {
 			c.Status(404)
 			return
 		}
+		if name == "index.html" {
+			// The GM proxy also adds X-Frame-Options: DENY. Modern browsers use
+			// enforced frame-ancestors in preference to conflicting legacy headers.
+			c.Header("Content-Security-Policy", "frame-ancestors 'self'")
+		}
 		c.Header("X-Frame-Options", "SAMEORIGIN")
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Header("Cache-Control", "no-cache")

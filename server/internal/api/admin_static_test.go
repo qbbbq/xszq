@@ -8,6 +8,30 @@ import (
 	"testing"
 )
 
+func TestStudioFramePolicy(t *testing.T) {
+	_, s := adminFixture(t)
+	dir := t.TempDir()
+	web := t.TempDir()
+	t.Setenv("SKILL_WEB_DIR", web)
+	for _, root := range []string{dir, web} {
+		if err := os.WriteFile(filepath.Join(root, "index.html"), []byte("<!doctype html>"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := New(s, AdminOptions{Username: "operator", Password: "test-only-password", WebDir: dir})
+	for _, tc := range []struct{ path, xfo, ancestors string }{
+		{"/admin/", "DENY", "frame-ancestors 'none'"},
+		{"/admin/studio/index.html?skill_studio=1", "SAMEORIGIN", "frame-ancestors 'self'"},
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
+		csp := w.Header().Get("Content-Security-Policy")
+		if w.Code != 200 || w.Header().Get("X-Frame-Options") != tc.xfo || !strings.Contains(csp, tc.ancestors) || (tc.xfo == "SAMEORIGIN" && csp != tc.ancestors) {
+			t.Fatalf("%s: unexpected frame policy: %d %v", tc.path, w.Code, w.Header())
+		}
+	}
+}
+
 func TestAdminStatic(t *testing.T) {
 	c, s := adminFixture(t)
 	dir := t.TempDir()
