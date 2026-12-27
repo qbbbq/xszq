@@ -5,6 +5,8 @@ const Actions = preload("res://match_actions.gd")
 const FIELD = preload("res://assets/seabreeze_field.png")
 const NET = preload("res://assets/seabreeze_net.png")
 const PLAYERS = preload("res://assets/seabreeze_players.png")
+const DUELS = preload("res://assets/duel_styles.png")
+const STYLES:={"burst":0,"feint":1,"shield":2,"slide":3,"rise":4,"plant":5}
 const CELL := Vector2(52,50)
 const PIVOT := Vector2(25,44)
 const INK := Color("101932")
@@ -40,6 +42,11 @@ static func player(canvas:Control, i:int, p:Dictionary):
 	var a := Actions.KEYS.find(p.action)
 	var tile := Vector2((a%6)*12+p.cell,(a/6)*14+i)
 	var at:Vector2=p.anchor
+	var sheet:=PLAYERS
+	if p.has("style") and not p.has("roll") and not p.action.ends_with("_goal"):
+		var bank:int=STYLES[p.style]
+		tile=Vector2((bank%3)*12+p.get("style_cell",p.cell),(bank/3)*14+i)
+		sheet=DUELS
 	var facing:float=p.facing
 	var lift:=0
 	match p.action:
@@ -49,9 +56,9 @@ static func player(canvas:Control, i:int, p:Dictionary):
 			lift=[0,0,5,19,28,31,27,18,7,0,0,0][p.cell]
 			if p.cell in [5,6]:facing=-facing
 	at.y-=lift*p.size/Camera.ZOOM
-	var lean:float=p.get("lean",0.0) if p.action in ["jog","run","carry","chase","cover"] else 0.0
+	var lean:float=p.get("lean",0.0) if not p.has("style") and p.action in ["jog","run","carry","chase","cover"] else 0.0
 	canvas.draw_set_transform(at.round(),lean*facing,Vector2(facing,1)*p.size)
-	canvas.draw_texture_rect_region(PLAYERS,Rect2(-PIVOT,CELL),Rect2(tile*CELL,CELL))
+	canvas.draw_texture_rect_region(sheet,Rect2(-PIVOT,CELL),Rect2(tile*CELL,CELL))
 	canvas.draw_set_transform(Vector2.ZERO)
 
 static func ball(canvas:Control, f:Dictionary):

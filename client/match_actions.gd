@@ -29,6 +29,7 @@ var cues := []
 var cue_times: Array[PackedInt32Array] = []
 var seed: int
 var rolls:={}
+var dribbles:={}
 const Profile=preload("res://motion_profile.gd")
 var profiles:Array[Profile]=[]
 
@@ -66,6 +67,8 @@ func build(data:Dictionary, parsed:Dictionary):
 			"pass":
 				cue(int(e.target),t,"receive",n)
 				cues[int(e.target)][t].pass_pose="pass_trap"
+			"dribble":
+				if not profiles[i].duel.is_empty():dribbles[t]=pass_span(t,1,profiles[i].duel_time)
 			"recover":cue(i,t,"receive",n)
 			"save":
 				cue(i,t,"save",n)
@@ -76,6 +79,8 @@ func build(data:Dictionary, parsed:Dictionary):
 			"intercept":
 				if e.get("detail")=="block":cue(i,t,"block",n)
 				elif not cues[i].has(t):cue(i,t,"pick",n)
+				if e.get("detail")=="tackle" and profiles[i].slide and cues[i].has(t) and cues[i][t].key=="pick":
+					cues[i][t].slide=true
 	for i in 14:time_clips(i)
 
 # Only a paired injury/down from the same source and instant can be a roll.
@@ -269,15 +274,31 @@ func body(p:Dictionary, i:int, f:Dictionary, now:int):
 		p.action="down" if p.down else ("stumble" if p.inertia and not p.locked else "locked")
 		p.cell=clampi((now-p.force_start)*12/maxi(1,p.force_end-p.force_start),0,11) if p.inertia else now/150%12
 		p.role=""
+		var duration:=mini(profiles[i].rise_ms,(p.force_end-p.force_start)/2)
+		if p.down and not p.locked and not f.out.has(i) and p.get("collision",false) and duration>0 and now>=p.force_end-duration:
+			p.style="rise"
+			p.style_cell=clampi(12*(now-p.force_end+duration)/duration,0,11)
 		return
 	var unit:float=f.unit
 	if i==f.carrier and p.point.distance_to(f.ball)<12*unit:
 		p.anchor.x-=p.facing*(15+profiles[i].touch*sin(p.distance*TAU/profiles[i].stride))*unit
-	if c.is_empty():return
+	if c.is_empty():
+		var profile:=profiles[i]
+		if i==f.carrier and f.shown.kind=="dribble" and not profile.duel.is_empty():
+			var at:=int(f.shown.get("ms",0))
+			var span:=int(dribbles.get(at,0))
+			if now>=at and now<at+span:
+				p.style=profile.duel
+				p.style_cell=clampi((now-at)*12/span,0,11)
+		elif p.action in ["brake","cut","turn"] and profile.rise_ms>0:
+			p.style="plant"
+			p.style_cell=clampi(roundi(p.cell*(1.0+0.32*profile.plant)),0,11)
+		return
 	p.action=c.get("pass_pose",c.key)
 	if now<c.at and c.key in ["pick","miss"]:p.action="jab"
 	p.facing=c.face
 	p.cell=clip_cell(c,now)
+	if now>=c.at and c.get("slide",false):p.style="slide"
 	p.event_index=c.event_index if now>=c.at else -1
 	if c.key in ["late","miss"]:return
 	var tip:Vector2=CLIPS[c.key].tip
@@ -329,6 +350,7 @@ func sample(f:Dictionary, events:Array, now:int, drift:Dictionary, force:Diction
 		p.locked=locks.has(i)
 		p.down=f.down.has(i)
 		p.inertia=drift.has(i)
+		if p.down:p.collision=force.get(i,{}).get("kind")=="collision"
 		p.force_start=force.get(i,{}).get("ms",-1)
 		p.force_end=force.get(i,{}).get("until_ms",0)
 		if f.carrier==i and (p.locked or p.down or p.inertia):f.carrier=-1

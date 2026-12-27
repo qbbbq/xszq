@@ -122,7 +122,37 @@ func attribute_cases() -> bool:
 	if slow.cues[7][4600].start<=fast.cues[7][4600].start or slow.cues[7][4600].end<=fast.cues[7][4600].end:return false
 	return slow.cues[4][4200].start<fast.cues[4][4200].start and slow.cues[8][1000].start<fast.cues[8][1000].start
 
+func duel_cases() -> bool:
+	for kind in ["burst","feint","shield",""]:
+		var data:=sample_report()
+		if kind!="":
+			data.players[4].attributes={"speed":240 if kind=="burst" else 100,"ball_control":240 if kind=="feint" else 100,"strength":240 if kind=="shield" else 100,"control":100}
+			data.players[8].attributes={"aggression":210,"tackling":230}
+		data.events[3].detail="tackle"
+		var a:=Practice.MatchActions.new()
+		a.build(data,Practice.DefenseTrack.parse(data.motion,data.events))
+		var before:=Practice.Motion.sample_timed(data,2,0.99,a)
+		var hit:=Practice.Motion.sample_timed(data,5,1.0,a)
+		var up:=Practice.Motion.sample_timed(data,5,1.72,a)
+		var escaped:=Practice.Motion.sample_timed(data,7,2.0,a)
+		if escaped.carrier!=4 or escaped.poses[4].get("style","")!=kind:return false
+		if before.poses[8].has("style") or hit.poses[8].cell!=4:return false
+		if hit.poses[8].get("style","")!=("slide" if kind!="" else ""):return false
+		if not up.poses[4].down or up.poses[4].get("style","")!=("rise" if kind!="" else ""):return false
+		if Practice.Motion.sample_timed(data,5,1.8,a).poses[4].has("style"):return false
+		if escaped!=Practice.Motion.sample_timed(data,7,2.0,a):return false
+		if kind=="":continue
+		var p:Dictionary=escaped.poses[4].duplicate(true)
+		p.past=Vector2(0.7,0)
+		p.future=Vector2.ZERO
+		p.erase("style")
+		escaped.carrier=-1
+		a.body(p,4,escaped,2200)
+		if p.action!="brake" or p.get("style")!="plant":return false
+	return true
+
 func run():
+	if not require(duel_cases(),"过人风格、滑铲、急停与起身时序"):return
 	if not require(attribute_cases(),"属性、射速、时钟和手套触点"):return
 	app=Host.new()
 	root.add_child(app)

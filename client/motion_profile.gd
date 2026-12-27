@@ -3,6 +3,11 @@ extends RefCounted
 # Use only this fixture's final attributes. No team lookup, RNG or wall clock.
 # Neutral values retain legacy animation for incomplete / historical reports.
 const HALF_MS:=2700000
+var duel:=""
+var duel_time:=0.34
+var slide:=false
+var rise_ms:=0
+var plant:=0.0
 var stride:=2.65
 var touch:=2.0
 var lean:=0.0
@@ -22,6 +27,15 @@ func _init(player:Dictionary):
 	var pace:=rating_bias(a,"speed")
 	var skill:=rating_bias(a,"ball_control")
 	var balance:=rating_bias(a,"control")
+	var power:=rating_bias(a,"strength")
+	var craft:=0.65*skill+0.35*balance
+	if a.has("speed") and a.has("ball_control") and a.has("strength"):
+		duel="burst" if pace>maxf(power,craft) else ("shield" if power>craft else "feint")
+		duel_time=0.34-0.09*maxf(pace,maxf(power,craft))
+	if a.has("control"):
+		plant=balance+0.35*skill
+		rise_ms=roundi(530-130*balance-90*power)
+	slide=rating_bias(a,"tackling")>0.12 and rating_bias(a,"aggression")>0.08
 	stride=2.65-0.32*pace
 	touch=2.0-1.25*skill-0.55*balance
 	lean=0.13*pace
