@@ -3,6 +3,36 @@ extends RefCounted
 # Use only this fixture's final attributes. No team lookup, RNG or wall clock.
 # Neutral values retain legacy animation for incomplete / historical reports.
 const HALF_MS:=2700000
+var drive:=false
+var placement:=false
+var flying:=false
+var signature:=""
+
+func shot_style(speed:int) -> String:
+	if speed>=95 and drive:return "drive"
+	if speed>0 and speed<95 and placement:return "place"
+	return ""
+
+func finishing(a:Dictionary):
+	var shooting:=rating_bias(a,"shooting")
+	var power:=rating_bias(a,"strength")
+	drive=power>0.10 and shooting>=0.0 and a.has("shooting")
+	placement=shooting>0.10 and rating_bias(a,"control")>0.05
+	flying=rating_bias(a,"reaction")>0.10 and rating_bias(a,"positioning")>=0 and a.has("positioning")
+	# A clear strength sets the signature; ties and partial reports keep seeded variety.
+	var best:=0.12
+	var runner:=0.0
+	for key in ["speed","strength","passing","ball_control"]:
+		if not a.has(key):
+			signature=""
+			return
+		var value:=rating_bias(a,key)
+		if value>best:
+			runner=best
+			best=value
+			signature={"speed":"slide_goal","strength":"punch_goal","passing":"huddle_goal","ball_control":"arms_goal"}[key]
+		else:runner=maxf(runner,value)
+	if best-runner<0.05:signature=""
 var duel:=""
 var duel_time:=0.34
 var slide:=false
@@ -24,6 +54,7 @@ func _init(player:Dictionary):
 	var raw=player.get("attributes")
 	if not raw is Dictionary or raw.is_empty():return
 	var a:Dictionary=raw
+	finishing(a)
 	var pace:=rating_bias(a,"speed")
 	var skill:=rating_bias(a,"ball_control")
 	var balance:=rating_bias(a,"control")

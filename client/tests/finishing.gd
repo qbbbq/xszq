@@ -1,0 +1,36 @@
+extends "res://tests/defense_motion.gd"
+
+func run():
+	view.free()
+	for kind in ["drive","place",""]:
+		var data:=sample_report()
+		data.events[11].speed=130 if kind!="place" else 76
+		if kind!="":
+			data.players[4].attributes={"strength":200,"shooting":210,"control":200}
+			data.players[7].attributes={"reaction":230,"positioning":165}
+		var copy:=data.duplicate(true)
+		var a:=Practice.MatchActions.new()
+		a.build(data,Practice.DefenseTrack.parse(data.motion,data.events))
+		var kick:=Practice.Motion.sample_timed(data,11,4.2,a)
+		var save:=Practice.Motion.sample_timed(data,12,4.6,a)
+		if not require(kick.poses[4].get("style","")==kind and kick.poses[4].cell==4,"射门姿势与旧版"):return
+		if not require(save.poses[7].get("style","")==("" if kind=="" else "fly") and save.poses[7].contact.distance_to(save.ball_center)<1,"手套与球"):return
+		if not require(not a.cues[4][300].has("finish_style") and data==copy and kick==Practice.Motion.sample_timed(data,11,4.2,a),"传球、倒带、战报不变"):return
+		data.events[11].positions[7]=[950,300]
+		var b:=Practice.MatchActions.new()
+		b.build(data,Practice.DefenseTrack.parse(data.motion,data.events))
+		if not require(not b.cues[7][4600].has("finish_style"),"近身不鱼跃"):return
+	var styles:={"speed":"slide_goal","strength":"punch_goal","passing":"huddle_goal","ball_control":"arms_goal"}
+	for key in styles:
+		var data:=sample_report()
+		var attrs:={"strength":100,"passing":100,"speed":100,"ball_control":100}
+		attrs[key]=250
+		data.players[4].attributes=attrs
+		data.events[12].kind="goal"
+		data.events[12].actor=4
+		data.events[12].target=7
+		var a:=Practice.MatchActions.new()
+		a.build(data,Practice.DefenseTrack.parse(data.motion,data.events))
+		if not require(a.goals.values()[0].style==styles[key],"庆祝风格"+key):return
+	print("PASS: finishing contact, legacy, replay and four celebrations")
+	quit()

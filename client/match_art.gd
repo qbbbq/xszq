@@ -5,6 +5,8 @@ const Actions = preload("res://match_actions.gd")
 const FIELD = preload("res://assets/seabreeze_field.png")
 const NET = preload("res://assets/seabreeze_net.png")
 const PLAYERS = preload("res://assets/seabreeze_players.png")
+const FINISHING = preload("res://assets/finishing.png")
+const FINISH_BANK:={"drive":0,"place":1,"fly":2}
 const DUELS = preload("res://assets/duel_styles.png")
 const STYLES:={"burst":0,"feint":1,"shield":2,"slide":3,"rise":4,"plant":5}
 const CELL := Vector2(52,50)
@@ -44,9 +46,13 @@ static func player(canvas:Control, i:int, p:Dictionary):
 	var at:Vector2=p.anchor
 	var sheet:=PLAYERS
 	if p.has("style") and not p.has("roll") and not p.action.ends_with("_goal"):
-		var bank:int=STYLES[p.style]
-		tile=Vector2((bank%3)*12+p.get("style_cell",p.cell),(bank/3)*14+i)
-		sheet=DUELS
+		if FINISH_BANK.has(p.style):
+			tile=Vector2(FINISH_BANK[p.style]*12+p.cell,i)
+			sheet=FINISHING
+		else:
+			var bank:int=STYLES[p.style]
+			tile=Vector2((bank%3)*12+p.get("style_cell",p.cell),(bank/3)*14+i)
+			sheet=DUELS
 	var facing:float=p.facing
 	var lift:=0
 	match p.action:

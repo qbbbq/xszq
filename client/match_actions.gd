@@ -62,6 +62,9 @@ func build(data:Dictionary, parsed:Dictionary):
 		match e.kind:
 			"pass_start","shot":
 				cue(i,t,"kick",n)
+				if e.kind=="shot":
+					var style:=profiles[i].shot_style(int(e.get("speed",0)))
+					if not style.is_empty():cues[i][t].finish_style=style
 				if e.kind=="pass_start":cues[i][t].pass_pose="pass_kick"
 				elif n>0 and data.events[n-1].kind=="direct_free_kick" and data.events[n-1].get("ms",0)==t:cues[i][t].free=true
 			"pass":
@@ -75,7 +78,10 @@ func build(data:Dictionary, parsed:Dictionary):
 				var j := track.times.bsearch(t)
 				if j>0:
 					var shot:Dictionary=data.events[track.play[j-1]]
-					if shot.kind=="shot":cues[i][t].height=shot_height(shot)
+					if shot.kind=="shot":
+						cues[i][t].height=shot_height(shot)
+						var lateral:=absf(float(shot.positions[i][1])-float(e.ball[1]))*Track.METRES.y
+						if profiles[i].flying and lateral>=1.5:cues[i][t].finish_style="fly"
 			"intercept":
 				if e.get("detail")=="block":cue(i,t,"block",n)
 				elif not cues[i].has(t):cue(i,t,"pick",n)
@@ -143,7 +149,7 @@ func build_timeline(events:Array):
 			duration=maxf(duration,0.20+flight)
 		elif e.kind in ["shot","deflect"]:duration=maxf(duration,0.30+distance/39.0)
 		if e.kind=="goal":
-			goals[j]=GoalScene.new(track,j,events,seed)
+			goals[j]=GoalScene.new(track,j,events,seed,profiles[int(e.actor)].signature)
 			duration=5.0 if goals[j].restart else 2.5
 		total+=duration
 		for n in range(track.last[j]+1,track.last[j+1]+1):timeline[n]=total
@@ -298,6 +304,7 @@ func body(p:Dictionary, i:int, f:Dictionary, now:int):
 	if now<c.at and c.key in ["pick","miss"]:p.action="jab"
 	p.facing=c.face
 	p.cell=clip_cell(c,now)
+	if c.has("finish_style"):p.style=c.finish_style
 	if now>=c.at and c.get("slide",false):p.style="slide"
 	p.event_index=c.event_index if now>=c.at else -1
 	if c.key in ["late","miss"]:return

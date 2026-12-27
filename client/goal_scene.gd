@@ -10,11 +10,12 @@ var style:String
 var friends:Array[int]=[]
 var center:Vector2
 
-func _init(track:Track,j:int,events:Array,seed:int):
+func _init(track:Track,j:int,events:Array,seed:int,signature:String=""):
 	var goal:Dictionary=events[track.play[j]]
 	scorer=int(goal.actor)
 	# Draw once per goal from the report seed. Seeking never consumes randomness.
 	style=STYLES[posmod(hash([seed,track.times[j],scorer]),STYLES.size())]
+	if signature in STYLES:style=signature
 	for n in range(track.last[j]+1,track.last[j+1]+1):
 		if events[n].kind=="kickoff":
 			restart=true
