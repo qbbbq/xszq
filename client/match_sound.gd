@@ -33,7 +33,7 @@ func setup(host):
 func reset(at:int,opening:bool):
 	_clear_channels()
 	live=false
-	music.match_active(get_instance_id(),true)
+	if is_instance_valid(music):music.match_active(get_instance_id(),true)
 	cursor=-1 if opening else at
 	next_call=0
 	priority=0

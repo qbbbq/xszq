@@ -49,7 +49,8 @@ static func player(canvas:Control, i:int, p:Dictionary):
 			lift=[0,0,5,19,28,31,27,18,7,0,0,0][p.cell]
 			if p.cell in [5,6]:facing=-facing
 	at.y-=lift*p.size/Camera.ZOOM
-	canvas.draw_set_transform(at.round(),0,Vector2(facing,1)*p.size)
+	var lean:float=p.get("lean",0.0) if p.action in ["jog","run","carry","chase","cover"] else 0.0
+	canvas.draw_set_transform(at.round(),lean*facing,Vector2(facing,1)*p.size)
 	canvas.draw_texture_rect_region(PLAYERS,Rect2(-PIVOT,CELL),Rect2(tile*CELL,CELL))
 	canvas.draw_set_transform(Vector2.ZERO)
 

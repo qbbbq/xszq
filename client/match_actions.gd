@@ -29,11 +29,16 @@ var cues := []
 var cue_times: Array[PackedInt32Array] = []
 var seed: int
 var rolls:={}
+const Profile=preload("res://motion_profile.gd")
+var profiles:Array[Profile]=[]
 
 static func shot_height(e:Dictionary) -> float:
 	return e.get("height",0)*28/100.0
 
 func build(data:Dictionary, parsed:Dictionary):
+	for i in 14:
+		var players:Array=data.get("players",[])
+		profiles.append(Profile.new(players[i] if i<players.size() and players[i] is Dictionary else {}))
 	track=Track.new()
 	track.build(data.events,parsed)
 	seed=hash(str(data.get("seed",0)))
@@ -57,6 +62,7 @@ func build(data:Dictionary, parsed:Dictionary):
 			"pass_start","shot":
 				cue(i,t,"kick",n)
 				if e.kind=="pass_start":cues[i][t].pass_pose="pass_kick"
+				elif n>0 and data.events[n-1].kind=="direct_free_kick" and data.events[n-1].get("ms",0)==t:cues[i][t].free=true
 			"pass":
 				cue(int(e.target),t,"receive",n)
 				cues[int(e.target)][t].pass_pose="pass_trap"
@@ -126,7 +132,11 @@ func build_timeline(events:Array):
 		var distance:=((track.balls[j+1]-track.balls[j])*Track.METRES).length()
 		var duration:=0.14+far/13.0
 		if e.kind=="pass_start":duration=maxf(duration,0.24+distance/36.0)
-		if e.kind in ["shot","deflect"]:duration=maxf(duration,0.30+distance/39.0)
+		if e.kind=="shot" and e.get("speed",0)>0:
+			# Server speed is km/h. Keep the original ms endpoints and a readable minimum.
+			var flight:=distance/clampf(float(e.speed)/3.6,8.0,55.0)
+			duration=maxf(duration,0.20+flight)
+		elif e.kind in ["shot","deflect"]:duration=maxf(duration,0.30+distance/39.0)
 		if e.kind=="goal":
 			goals[j]=GoalScene.new(track,j,events,seed)
 			duration=5.0 if goals[j].restart else 2.5
@@ -169,12 +179,16 @@ func time_clips(i:int):
 		var upper := lower+Track.HALF
 		if j>0:lower=maxi(lower,(sorted[j-1]+t+1)/2)
 		if j+1<sorted.size():upper=mini(upper,(t+sorted[j+1]+1)/2)
-		c.start=maxi(lower,t+marks[0])
-		c.end=mini(upper,t+marks[3])
+		var profile:=profiles[i]
+		var key:String="free" if c.get("free",false) else c.get("pass_pose",c.key)
+		var prepare:float=1.0+profile.prep.get(key,0.0)
+		var recover:float=1.0+profile.recovery.get(key,0.0)
+		c.start=maxi(lower,t+roundi(marks[0]*prepare))
+		c.end=mini(upper,t+roundi(marks[3]*recover))
 		c.follow=mini(t+marks[2],t+maxi(1,(c.end-t)*2/3))
 		if c.has("pass_pose"):
-			c.start=maxi(lower,t-pass_span(t,-1,0.17))
-			c.end=mini(upper,t+pass_span(t,1,0.21))
+			c.start=maxi(lower,t-pass_span(t,-1,0.17*prepare))
+			c.end=mini(upper,t+pass_span(t,1,0.21*recover))
 			c.follow=t+maxi(1,(c.end-t)/2)
 
 func cue(i:int, t:int, key:String, n:int):
@@ -212,7 +226,10 @@ func movement(p:Dictionary, i:int, f:Dictionary, now:int) -> String:
 	if absf(target.x-p.wire.x)>2:face=signf(target.x-p.wire.x)
 	p.facing=signf(v.x) if absf(v.x)>0.32 else face
 	var phase := (seed+i*137)%120
-	p.cell=posmod(floori(p.distance*12.0/2.65)+phase,12)
+	var profile:=profiles[i]
+	p.cell=posmod(floori(p.distance*12.0/profile.stride)+phase,12)
+	if speed>0.16:
+		p.lean=(profile.lean+profile.loss(now)*0.48)*smoothstep(0.16,4.0,speed)
 	if past.length()>0.14 and future.length()>0.14 and past.normalized().dot(future.normalized())<0.1:
 		p.cell=clampi(roundi(11*past.length()/(past.length()+future.length())),0,11)
 		return "turn" if past.dot(future)<0 else "cut"
@@ -255,7 +272,7 @@ func body(p:Dictionary, i:int, f:Dictionary, now:int):
 		return
 	var unit:float=f.unit
 	if i==f.carrier and p.point.distance_to(f.ball)<12*unit:
-		p.anchor.x-=p.facing*(15+2*sin(p.distance*TAU/2.65))*unit
+		p.anchor.x-=p.facing*(15+profiles[i].touch*sin(p.distance*TAU/profiles[i].stride))*unit
 	if c.is_empty():return
 	p.action=c.get("pass_pose",c.key)
 	if now<c.at and c.key in ["pick","miss"]:p.action="jab"
@@ -293,7 +310,10 @@ func sample(f:Dictionary, events:Array, now:int, drift:Dictionary, force:Diction
 	if e.kind in ["pass_start","shot","deflect"]:
 		f.height=sin(PI*f.action_progress)*minf(27,delta.length()*0.052/unit)
 		if e.kind=="shot":f.height+=shot_height(e)*f.action_progress
-		f.trail=delta.normalized()*minf(40*unit,delta.length()*f.action_progress)
+		var length:=40.0
+		if e.kind=="shot" and e.get("speed",0)>0:
+			length=clampf(e.speed*0.46,16,78)
+		f.trail=delta.normalized()*minf(length*unit,delta.length()*f.action_progress)
 	if f.shown.kind=="save" and next>j:
 		var prev:Dictionary=events[track.play[maxi(0,j-1)]]
 		if prev.kind=="shot":f.height+=shot_height(prev)*(1-smoothstep(t,mini(t+600,track.times[next]),now))

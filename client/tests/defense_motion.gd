@@ -92,7 +92,38 @@ func control_cases() -> bool:
 	run.free()
 	return good
 
+func attribute_cases() -> bool:
+	var samples:=[]
+	for value in [40,240]:
+		var data:=sample_report()
+		for player in data.players:
+			player.attributes={}
+			for key in ["speed","stamina","ball_control","control","shooting","reaction","handling","positioning","tackling","passing","strength","interference"]:
+				player.attributes[key]=value
+		# Start the keeper on his line, not 50 metres from the save.
+		data.events[11].positions[7]=[950,300]
+		data.events[11].speed=60 if value==40 else 140
+		var original:=data.duplicate(true)
+		var a:=Practice.MatchActions.new()
+		a.build(data,Practice.DefenseTrack.parse(data.motion,data.events))
+		var mid:=Practice.Motion.sample_timed(data,11,4.4,a)
+		var end:=Practice.Motion.sample_timed(data,12,4.6,a)
+		if end.poses[7].cell!=4 or end.poses[7].contact.distance_to(end.ball_center)>1:return false
+		if mid!=Practice.Motion.sample_timed(data,11,4.4,a) or data!=original:return false
+		samples.append([a,mid])
+	var slow=samples[0][0]
+	var fast=samples[1][0]
+	var low=samples[0][1]
+	var high=samples[1][1]
+	if low.ball_wire!=high.ball_wire or low.carrier!=high.carrier or low.trail.length()>=high.trail.length():return false
+	if fast.timeline[12]-fast.timeline[11]>=slow.timeline[12]-slow.timeline[11]:return false
+	if slow.profiles[4].stride<=fast.profiles[4].stride or slow.profiles[4].touch<=fast.profiles[4].touch:return false
+	if slow.profiles[4].loss(5300000)<=fast.profiles[4].loss(5300000):return false
+	if slow.cues[7][4600].start<=fast.cues[7][4600].start or slow.cues[7][4600].end<=fast.cues[7][4600].end:return false
+	return slow.cues[4][4200].start<fast.cues[4][4200].start and slow.cues[8][1000].start<fast.cues[8][1000].start
+
 func run():
+	if not require(attribute_cases(),"属性、射速、时钟和手套触点"):return
 	app=Host.new()
 	root.add_child(app)
 	if not require(control_cases(),"带球和同刻受力"):return
