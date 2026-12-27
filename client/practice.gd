@@ -37,6 +37,8 @@ var score:Label
 var clock:Label
 var action:Label
 var controls:Control
+const Ratings=preload("res://match_ratings.gd")
+var analysis_data:={}
 var summary:Control
 const MatchSound=preload("res://match_sound.gd")
 var sound:MatchSound
@@ -604,9 +606,65 @@ func finish(natural:=false):
 	elapsed=FINAL
 	update_frame()
 	refresh_buttons()
+	if preview_version==0 and analysis_data.is_empty():analysis_data=Ratings.build(report)
+	show_result()
+	if on_friendly_end.is_valid():
+		var settle:=on_friendly_end
+		on_friendly_end=Callable()
+		settle.call()
+
+func mvp_text() -> String:
+	var winners:Array=analysis_data.winners
+	if winners.is_empty():return "暂无突出表现"
+	var i:int=winners[0]
+	var r:Dictionary=analysis_data.rows[i]
+	if winners.size()>1:return "并列 MVP  ·  %d 人    %.1f 分"%[winners.size(),r.rating]
+	return "MVP  %s · %s   %.1f 分   |   %s"%[report.clubs[i/7],report.players[i].name,r.rating,Ratings.highlights(r)]
+
+func show_ratings(side:int):
+	if elapsed<FINAL or analysis_data.is_empty():return
+	clear(summary)
+	screen_layer(summary,Color("070d19aa"),false)
+	var panel:=box(summary,72,51,1136,558,Color("101e30fc"),Color("506681"),12)
+	panel.name="RatingsPanel"
+	text(panel,"赛后评分",28,12,166,48,26,GOLD,true)
+	for team in 2:
+		var tab:Button=app.dialog_button(panel,report.clubs[team],202+team*294,14,278,46,show_ratings.bind(team),team==side)
+		tab.clip_text=true
+		tab.name="TeamStats%d"%team
+	app.dialog_button(panel,"返回比分",950,14,160,46,show_result).name="BackToScore"
+	var shots:=int(report.shots[side])
+	var goals:=int(report.score[side])
+	var conversion:="转化率 %.0f%%"%(100.0*goals/shots) if shots>0 else "未形成射门"
+	text(panel,mvp_text(),30,66,730,40,20,GOLD,true)
+	text(panel,"%d 射门   %d 进球   %s"%[shots,goals,conversion],768,66,334,40,18,LIGHT,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	var titles:=["评分","进球","助攻","射门","传成","过人","抢截","封堵","扑救","犯规","黄/红"]
+	var fields:=["goals","assists","shots","passes","dribbles","cuts","blocks","saves","fouls"]
+	box(panel,18,110,1100,38,Color("263a50"),Color.TRANSPARENT,4)
+	text(panel,"位置    球员",32,110,240,38,17,LIGHT,true)
+	for col in titles.size():center(panel,titles[col],280+col*75,110,75,38,17,LIGHT,true)
+	for slot in 7:
+		var i:=side*7+slot
+		var r:Dictionary=analysis_data.rows[i]
+		var y:=150+slot*46
+		var best:bool=i in analysis_data.winners
+		box(panel,18,y,1100,44,Color("493f26") if best else (Color("192c41") if slot%2==0 else Color("142438")),Color.TRANSPARENT,4)
+		center(panel,Ratings.ROLES.get(r.role,"球员"),23,y,58,44,16,TEAM_COLORS[side],true)
+		text(panel,report.players[i].name,90,y,185,44,19,GOLD if best else LIGHT,true)
+		center(panel,"%.1f"%r.rating,280,y,75,44,22,GOLD if best else Color("7fe7ce"),true).name="Rating%d"%i
+		for col in fields.size():
+			var value:int=r[fields[col]]
+			center(panel,str(value),355+75*col,y,75,44,19,LIGHT if value else Color("8095af"))
+		center(panel,"%d/%d"%[r.yellow,r.red],1030,y,75,44,18,Color("ff947c") if r.red else (GOLD if r.yellow else LIGHT))
+	center(panel,"基础 6.0 分  ·  按位置侧重得分、组织、防守或扑救，犯规与吃牌扣分。金色行标记 MVP。",20,479,1096,34,17,LIGHT)
+	center(panel,"传成只计队友接到的传球；助攻只计同一回合进球前的最后一次传球，补射不计。",20,511,1096,32,16,Color("9cb4ce"))
+
+func show_result():
+	clear(summary)
 	screen_layer(summary,Color("00000070"),false)
 	move_child(controls,get_child_count()-1)
-	var panel:=box(summary,354,185,572,335,Color("252626fa"),Color("cacaca"),10)
+	var stats:=not analysis_data.is_empty()
+	var panel:=box(summary,354,132 if stats else 185,572,442 if stats else 335,Color("252626fa"),Color("cacaca"),10)
 	panel.get_theme_stylebox("panel").set_border_width_all(2)
 	box(panel,4,4,564,54,Color("191919"),Color.TRANSPARENT,7)
 	center(panel,"全场结束",20,4,532,54,26,GOLD,true)
@@ -617,11 +675,11 @@ func finish(natural:=false):
 	center(panel,score.text,110,110,352,68,43,Color.WHITE,true)
 	center(panel,"射门",206,185,160,40,19)
 	center(panel,"扑救",206,230,160,40,19)
+	if stats:
+		center(panel,mvp_text(),12,321,548,42,18,GOLD,true).name="MatchMVP"
+		app.dialog_button(panel,"球员评分与数据",146,373,280,50,show_ratings.bind(0),true).name="MatchRatings"
 	center(panel,contest_title if contest_title!="" else ("技能演练  ·  固定训练队" if drill else "练习赛  ·  电脑对手"),26,275,520,41,17,Color("bbbbbb"))
-	if on_friendly_end.is_valid():
-		var settle:=on_friendly_end
-		on_friendly_end=Callable()
-		settle.call()
+
 
 func replay():
 	clip_index=-1
