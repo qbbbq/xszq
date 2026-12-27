@@ -95,6 +95,62 @@ func refresh_grid(reset:=true):
 		quality_warning=center(grid,"未知品质卡片不可用",0,grid.custom_minimum_size.y,834,28,16,SILVER)
 		grid.custom_minimum_size.y+=28
 
+# Catalogue IDs aren't quality ranks: blue is 7, orange is 3.
+const BRIDGE:={1:"绿卡",7:"蓝卡",2:"紫卡"}
+
+static func tier(quality:int) -> String:
+	if BRIDGE.has(quality):return "过渡卡"
+	if quality==3:return "橙卡 · 培养起点"
+	if quality in [4,5,6,8]:return "长期培养"
+	return ""
+
+static func training_note(quality:int,source:int,level:int,film:bool,material:Dictionary) -> String:
+	var trained:bool=source==0 and (material.get("experience",0)>0 or material.get("growth_level",1)>1)
+	var warn:bool=BRIDGE.has(quality) and (source!=0 or film or level>=5 or trained)
+	if not trained and not warn:return ""
+	var lines:=PackedStringArray()
+	if warn:lines.append("%s仅作过渡，建议把资源留给橙卡及以上。"%BRIDGE[quality])
+	if trained:
+		lines.append("副卡 #%d：%s"%[material.id,Order.card_progress(material)])
+		lines.append("副卡被消耗后，培养记录将永久丢失。")
+	else:lines.append("强化 +%d → +%d，成功消耗%s。"%[level,level+1,SOURCES[source] if source else "同版副卡"])
+	lines.append("失败消耗 1 张保护膜，保留材料。" if film else "失败也会消耗材料，不掉级。")
+	return "\n".join(lines)
+
+func growth_preview():
+	if main.is_empty() or app.busy:return
+	var v:Dictionary=app.version(main)
+	var q:=int(v.quality)
+	var profile:=R.profile_for(app.team.get("version_profiles"),v.id)
+	var current:=R.preview_growth(profile,q,main,int(main.level))
+	var full:=R.preview_growth(profile,q,main.merged({"growth_level":30,"experience":29000},true),int(main.level))
+	app.player_hover.dismiss()
+	app.clear(app.layer)
+	var shade:Control=app.screen_layer(app.layer,Color("000000aa"))
+	var panel:=box(shade,180,90,920,540,Color("132234"),Color("647e91"),12)
+	panel.name="GrowthPreview"
+	center(panel,"培养预览   ·   %s   +%d"%[v.name,main.level],20,15,880,46,25,YELLOW,true)
+	var advice:="橙卡及以上适合长期培养，优先投入常用主力。"
+	if BRIDGE.has(q):advice="%s只适合前期补位，建议将金币、强化卡和保护膜留给橙卡及以上。"%BRIDGE[q]
+	center(panel,advice,22,64,876,38,19,Color("ffd599"),true)
+	if current.is_empty() or full.is_empty():
+		center(panel,"当前版本缺少完整基础属性，暂时无法计算成长。",30,193,860,80,20,SILVER)
+	else:
+		center(panel,"LV%d → LV30    |    强化不变    |    仅计算卡片自身属性，不含装备和羁绊"%current.growth_level,24,109,872,37,18,SILVER)
+		for group in 5:
+			var y:=156+group*51
+			box(panel,24,y,872,47,Color("21394d") if group%2==0 else Color("192e40"),Color.TRANSPARENT,4)
+			center(panel,R.STAT_NAMES[group],30,y,82,47,19,YELLOW,true)
+			for col in 3:
+				var key:String=R.GROUPS[group][col]
+				var x:=126+col*255
+				var start:int=current.attributes[key]
+				var end:int=full.attributes[key]
+				text(panel,R.ATTR_NAMES[key],x,y,69,47,17,SILVER)
+				center(panel,"%d → %d"%[start,end],x+65,y,122,47,18,LIGHT,true).name="Growth_"+key
+				center(panel,"%+d"%(end-start),x+185,y,60,47,18,Color("7ce5bf"),true)
+		center(panel,"已满级" if current.growth_level>=30 else "一键升满固定消耗 %d 金币，预览不扣费。"%MAX_COST[q],24,415,872,38,18,SILVER)
+	app.dialog_button(panel,"返回研究所",355,469,210,48,app.clear.bind(app.layer),true)
 func growth_row(v:Dictionary):
 	var growth:=int(main.get("growth_level",1+floori(main.get("experience",0)/1000.0)))
 	var cost:=int(MAX_COST.get(int(v.get("quality",0)),0))
@@ -110,12 +166,17 @@ func growth_row(v:Dictionary):
 	var status:Label=center(work,reason,753,172,100,38,17,Color("ff9d91") if growth<30 else SILVER)
 	var upgrade:Button=card_action("一键升级",Rect2(855,169,144,44),Callable(),true,reason.is_empty(),18)
 	if reason.is_empty():
-		upgrade.pressed.connect(func():
-			if app.busy:return
+		var data:={"kind":"card_max","card_id":main.id,"expected_level":growth,"expected_cost":cost}
+		var send:=func():
+			if app.busy or not is_instance_valid(upgrade) or not upgrade.is_visible_in_tree() or upgrade.disabled:return
 			upgrade.disabled=true
 			status.text="提交中"
-			app.submit({"kind":"card_max","card_id":main.id,"expected_level":growth,"expected_cost":cost})
-		)
+			app.submit(data)
+		var quality:=int(v.quality)
+		if BRIDGE.has(quality):
+			var desc:="%s只作过渡，建议将金币留给橙卡及以上。\n主卡 #%d：LV%d → LV30\n固定消耗 %d 金币，升级后余额 %d。"%[BRIDGE[quality],main.id,growth,cost,coins-cost]
+			bind_press(upgrade,app.dialog.bind("过渡卡培养提醒",desc,"仍然升级",send))
+		else:upgrade.pressed.connect(send)
 	box(work,153,213,844,1,Color("555555"))
 
 func refresh_work():
@@ -125,10 +186,15 @@ func refresh_work():
 	if main.is_empty():
 		center(work,"强化的球员卡",181,312,180,28,18,SILVER)
 		text(work,"请从下方选择一张球员卡强化或培养至 LV30",365,214,550,34,18)
+		text(work,"绿、蓝、紫卡用来过渡，建议从橙卡开始长期培养。",365,297,598,36,18,YELLOW)
 		return
 	var v:Dictionary=app.version(main)
 	growth_row(v)
 	if not MAX_COST.has(int(v.get("quality",0))):return
+	var tier_label:=tier(int(v.quality))
+	var advice:=framed_button(work,tier_label+"  ·  预览",Rect2(501,120,206,34),growth_preview,false,true,16,ButtonShape.PILL)
+	advice.name="GrowthAdvice"
+	advice.z_index=1 # The board covers the original baked-in tabs above work.
 	var level:=int(main.level)
 	tile(work,v,level,233,231)
 	center(work,"主卡  #%d"%main.id,177,311,188,22,16)
@@ -203,10 +269,8 @@ func refresh_work():
 		if source==0:data.material_id=sub_card.id
 		else:data.item=item
 		action=app.submit.bind(data)
-		if source==0 and (sub_card.get("experience",0)>0 or sub_card.get("growth_level",1)>1):
-			var desc:="副卡 #%d：%s\n副卡被消耗时，其培养记录将永久丢失。\n"%[sub_card.id,Order.card_progress(sub_card)]
-			desc+="强化失败时保护膜会保留副卡。" if app.use_film else "即使强化失败也会消耗副卡。"
-			action=app.dialog.bind("确认强化",desc,"确认强化",action)
+		var desc:=training_note(int(v.quality),source,level,app.use_film,sub_card)
+		if not desc.is_empty():action=app.dialog.bind("确认强化",desc,"确认强化",action)
 	card_action("开始强化",Rect2(740,351,176,46),action,true,enabled,19,Vector2(5,4))
 	if source==0 and not pool.is_empty():
 		framed_button(work,"取消更换副卡" if choosing_material else "选择同版材料",Rect2(717,120,141,34),set_mode.bind(not choosing_material),false,true,16,ButtonShape.PILL)

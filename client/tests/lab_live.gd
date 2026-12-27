@@ -62,6 +62,7 @@ func _run():
 	await capture("lab-growth")
 	var count:int=ui.team.cards.size()
 	await touch("一键升级")
+	await touch("仍然升级")
 	var upgraded:=Roster.find(ui.team.cards,"id",target)
 	if failed or not check(ui.team.wallet.coins==0 and ui.team.cards.size()==count and upgraded.get("level")==9 and upgraded.growth_level==30 and upgraded.experience==29000,"培养应扣完 1000 金币，升至 LV30，保留 +9 与所有卡片"):return
 	await capture("lab-growth-result")

@@ -27,6 +27,10 @@ class Offline extends "res://network.gd":
 class Host extends "res://main.gd":
 	func _ready():
 		setup()
+		add_child(preload("res://card_art.gd").new())
+		music=Music.new()
+		music.settings_path=""
+		add_child(music)
 		add_child(net)
 		layer=Control.new()
 		notice=Control.new()

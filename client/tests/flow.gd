@@ -407,6 +407,7 @@ func _run():
 	if not check(has_label(ui.page,"副卡  #%d"%material_id) and ui.use_film,"同步后丢失指定副卡或用膜选择"):return
 	await capture("upgrade")
 	await touch("开始强化")
+	if int(ui.version(ui.team.cards[0]).quality) in [1,7,2]:await touch("确认强化")
 	if not check(ui.team.cards.size()==11 and ui.team.cards[0].level==2,"强化失败"): return
 	if not check(ui.notice.has_node("EnhanceEffect"),"强化成功后未播放升星动画"):return
 	if OS.get_environment("CLUB_SHOTS")!="":
