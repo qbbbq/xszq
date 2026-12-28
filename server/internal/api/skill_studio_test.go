@@ -178,6 +178,9 @@ func TestStudioDeepSeekTurns(t *testing.T) {
 		if json.Unmarshal([]byte(req.Messages[1].Content), &turn) != nil || turn.Name != "烈焰" || turn.Trigger != "shot" || turn.Scenes == nil {
 			t.Error("missing turn context")
 		}
+		if strings.Contains(req.Messages[0].Content, `"kind":"wind"`) || strings.Contains(req.Messages[0].Content, "从零创作") != (n == 1) || strings.Contains(req.Messages[0].Content, "修改当前分镜") != (n == 2) {
+			t.Error("template leak or wrong creative mode")
+		}
 		reply := append([]game.AnimationScene(nil), result...)
 		if n == 1 {
 			if len(turn.Scenes) != 0 || turn.Instruction != "旋风蓄力，火焰射门" {

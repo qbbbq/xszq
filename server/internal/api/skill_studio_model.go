@@ -48,9 +48,9 @@ func studioSettings() studioConfig {
 	}
 }
 
-const studioDirection = `你为七人制足球游戏制作比赛内的技能动画。只输出一个 JSON 对象，不使用代码块或额外字段。示例：{"scenes":[{"kind":"approach","ms":850,"color":"#FFB331","power":2,"text":""},{"kind":"wind","ms":950,"color":"#65D7FA","power":3,"text":""},{"kind":"fire","ms":900,"color":"#FF6029","power":5,"text":"破风！"},{"kind":"impact","ms":450,"color":"#FFC14A","power":4,"text":""},{"kind":"return","ms":800,"color":"#FFB331","power":2,"text":""}]}。
-用户 JSON 中 name 是技能名，trigger 由比赛决定：shot 射门、pass 传球、save 扑救、intercept 抢断、dribble 突破、mark 盯防。instruction 仅用于美术编排，不得修改触发、球权或比分。scenes 非空时只改指令指定的部分，其他镜头、色值、时长和字幕原样保留，仍返回全组镜头。示例仅表示格式，不要照抄。
-3到8镜，开场 approach 接近，收尾 return 回场；中间只能是 focus 特写、wreath 七人鞠躬（罗花圈，建议1900毫秒）、aura 气场、wolf 狼影、lightning 闪电、wind 旋风、fire 火焰、impact 碰撞、shockwave 冲击波。以球场动作衔接特效，铺垫→爆发→迅速回场；不用的特效不要叠加。每镜必须含示例全部字段，ms 为300到2500的整数，合计最多10000毫秒；color 六位十六进制 #RRGGBB，power 整数1至5，text 默认空串或最多24字简短台词。禁止代码、链接、路径和比赛胜负断言。`
+const studioDirection = `你为七人制足球游戏编排技能分镜。只输出 JSON 对象，不含代码块。顶层只有 scenes 数组，除非另有结果动作要求。每镜必须且只能含 kind、ms、color、power、text。ms 为300至2500的整数，总长最多10000毫秒；color 六位十六进制 #RRGGBB，power 整数1至5，text 默认空串或最多24字简短台词。
+用户 JSON 的 instruction 决定本次画面，name 仅为技能标题，不能据此套固定招式。trigger 为比赛动作：shot 射门、pass 传球、save 扑救、intercept 抢断、dribble 突破、mark 盯防。不可改变触发、球权或比分。禁止代码、链接、路径和比赛胜负断言。
+3至8镜，第一镜固定 approach 接近，最后固定 return 回场，均不播放特效。把描述的主体放在中间镜头。严格按要求的先后、颜色、台词和节奏选用：focus 特写、wreath 七人鞠躬（罗花圈）、aura 气场、wolf 狼影、lightning 闪电、wind 旋风、fire 火焰、impact 碰撞、shockwave 冲击波。特效必须落实为对应 kind，不要仅改字幕、颜色或时长。禁止添加用户明确排除的效果。`
 
 type studioError string
 
@@ -84,6 +84,11 @@ func studioModel(ctx context.Context, cfg studioConfig, plan game.AnimationPlan,
 	}
 	turn := map[string]any{"name": plan.Name, "trigger": plan.Trigger, "scenes": plan.Scenes, "instruction": prompt}
 	direction := studioDirection
+	if len(plan.Scenes) == 0 {
+		direction += "\n从零创作。根据这次描述独立选择中间特效，不要默认使用同一种组合。"
+	} else {
+		direction += "\n修改当前分镜。只改指定部分，保持其余镜头和参数，返回修改后的完整分镜。"
+	}
 	if plan.Outcomes != nil {
 		turn["outcomes"] = plan.Outcomes
 		direction += `当前含结果动作，请在顶层一并返回 outcomes 对象，完整保留 down 倒地、injury 受伤、exit 伤退。每个结果只有 ms(1000至7000整数)、color、power、text，后三项与分镜规则相同。结果不计入公用镜头时长，未要求改的值保持不变。严禁输出概率和比赛数值。`

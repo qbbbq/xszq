@@ -18,8 +18,8 @@ it('分镜传入比赛引擎，继续修改不丢原稿，保存及确认发布�
   bridge.__skillStudioReady=true;vi.advanceTimersByTime(110)
   await view.get('textarea').setValue('罗花圈');await view.get('[data-generate]').trigger('click');await flushPromises()
   expect(JSON.parse(bridge.__skillStudio)).toMatchObject({plan,seek_ms:0,speed:1,playing:true})
-  await view.get('.strip button:nth-child(2)').trigger('click');expect(JSON.parse(bridge.__skillStudio)).toMatchObject({seek_ms:600,playing:false})
-  await view.get('textarea').setValue('改成蓝色');await view.get('[data-generate]').trigger('click');await flushPromises()
+  await view.get('.strip button:nth-child(2)').trigger('click');expect(JSON.parse(bridge.__skillStudio)).toMatchObject({seek_ms:900,playing:false})
+  await view.get('textarea').setValue('改成蓝色');await view.get('[data-revise]').trigger('click');await flushPromises()
   expect(call.mock.calls[2][2]).toMatchObject({scenes:plan.scenes,mode:'ai',prompt:'改成蓝色'})
   expect(view.text()).toContain('不合规');expect(view.get('.strip').text()).toContain('罗花圈')
   await view.get('[data-save]').trigger('click');await flushPromises();expect(call.mock.calls[3][2]).toMatchObject({action:'save',revision:0,prompt:'罗花圈',plan})
@@ -40,6 +40,7 @@ it('显示服务来源，改稿后可撤销到上次分镜，不重复请求模�
   for(const text of ['罗花圈','旋风蓄力，火焰射门']){
     await view.get('textarea').setValue(text);await view.get('[data-generate]').trigger('click');await flushPromises()
   }
+  expect(call.mock.calls[2][2]).toEqual({mode:'ai',scenes:[],prompt:'旋风蓄力，火焰射门'})
   expect(view.get('.strip').text()).toContain('旋风');expect(view.get('.strip').text()).toContain('火焰')
   await view.get('[data-undo]').trigger('click')
   expect(view.get('.strip').text()).toContain('罗花圈');expect(view.get('textarea').element.value).toBe('旋风蓄力，火焰射门')
@@ -52,6 +53,32 @@ it('没有配置模型时只使用本地样例，提示两种新增特效',async
   expect(view.text()).toContain('旋风、火焰')
   await view.get('textarea').setValue('旋风蓄力，火焰射门');await view.get('[data-generate]').trigger('click');await flushPromises()
   expect(call.mock.calls[1][2]).toMatchObject({mode:'local',scenes:[]});view.unmount()
+})
+it('相同结果不覆盖、不清空、不重试；仅改变颜色仍可预览并撤销',async()=>{
+  const {view,call}=await editFixture()
+  const recolored={...plan,scenes:plan.scenes.map((s,i)=>i===1?{...s,color:'#112233'}:s)}
+  call.mockResolvedValueOnce({...plan,scenes:plan.scenes.map(s=>({...s,color:s.color.toUpperCase()}))}).mockResolvedValueOnce(recolored)
+  await view.get('textarea').setValue('换成蓝色闪电')
+  await view.get('textarea').trigger('keydown',{key:'Enter',ctrlKey:true});await flushPromises()
+  expect(call.mock.calls[1][2]).toEqual({mode:'ai',prompt:'换成蓝色闪电',scenes:[]})
+  expect(view.get('[role=alert]').text()).toContain('完全相同')
+  expect(view.get('textarea').element.value).toBe('换成蓝色闪电');expect(view.text()).toContain('正在预览 V7')
+  expect(view.find('[data-undo]').exists()).toBe(false);expect(call).toHaveBeenCalledTimes(2)
+  await view.get('textarea').setValue('只改颜色');await view.get('[data-revise]').trigger('click');await flushPromises()
+  expect(view.get('[role=status]').text()).toContain('顺序未变');expect(view.find('[data-undo]').exists()).toBe(true)
+  expect(call).toHaveBeenCalledTimes(3);view.unmount()
+})
+it('首次播放结束显示关键镜头；手动回放则保留回场画面',async()=>{
+  vi.useFakeTimers({toFake:['setInterval','clearInterval']})
+  const {view,call}=await editFixture()
+  const bridge=view.get('iframe').element.contentWindow as Window & {__skillStudioReady:boolean;__skillStudio:string;__skillStudioTime:number}
+  call.mockResolvedValueOnce({...plan,scenes:['approach','focus','lightning','impact','return'].map(kind=>({...plan.scenes[0],kind}))})
+  await view.get('textarea').setValue('蓝色闪电');await view.get('[data-generate]').trigger('click');await flushPromises()
+  bridge.__skillStudioReady=true;vi.advanceTimersByTime(110)
+  bridge.__skillStudioTime=3000;vi.advanceTimersByTime(110)
+  expect(JSON.parse(bridge.__skillStudio)).toMatchObject({seek_ms:1500,playing:false})
+  await view.get('[data-showcase-replay]').trigger('click');bridge.__skillStudioTime=3000;vi.advanceTimersByTime(110);await flushPromises()
+  expect(view.get('.controls small').text()).toBe('3.000 / 3.000 s');view.unmount()
 })
 async function editFixture(scenes=plan.scenes){
   const draft={number:7,operator:'甲',prompt:'原始描述',plan:{...plan,scenes}}

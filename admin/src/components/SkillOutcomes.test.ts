@@ -34,13 +34,22 @@ it('分支编辑只改所选结尾，撤销保持历史，续改和保存都带�
   await v.get('[aria-label="结果时长"]').setValue('2800');expect(v.get('[aria-label="定位画面"]').attributes('max')).toBe('6530')
   await v.get('[data-undo]').trigger('click');expect(v.text()).toContain('正在预览 V1')
   await v.get('[aria-label="结果台词"]').setValue('痛！');await v.get('[aria-label="结果强度"]').setValue('5')
-  await v.get('textarea').setValue('只改受伤颜色');await v.get('[data-generate]').trigger('click');await flushPromises()
+  await v.get('textarea').setValue('只改受伤颜色');await v.get('[data-revise]').trigger('click');await flushPromises()
   const outcomes={...plan.outcomes,injury:{...plan.outcomes.injury,text:'痛！',power:5}}
   expect(call.mock.calls[1][2]).toMatchObject({mode:'ai',outcomes})
   expect(v.get('[data-publish]').attributes('disabled')).toBeDefined()
   await v.get('[data-save]').trigger('click');await flushPromises()
   expect(call.mock.calls[2][2]).toMatchObject({action:'save',plan:{outcomes}})
   expect(draft.plan.outcomes.injury.text).toBe('');v.unmount()
+})
+it('从已发布原版生成新动画不发送旧分镜或三种结尾，撤销可恢复',async()=>{
+  const fresh={...plan,scenes:plan.scenes.map(s=>s.kind==='wreath'?{...s,kind:'fire'}:s),outcomes:undefined}
+  const call=vi.mocked(request).mockResolvedValueOnce({book,ai:true}).mockResolvedValueOnce(fresh)
+  const v=mount(SkillStudio,{props});await flushPromises()
+  await v.get('textarea').setValue('火焰');await v.get('[data-generate]').trigger('click');await flushPromises()
+  expect(call.mock.calls[1][2]).toEqual({mode:'ai',prompt:'火焰',scenes:[]})
+  expect(v.find('[data-outcome]').exists()).toBe(false)
+  await v.get('[data-undo]').trigger('click');expect(v.find('[data-outcome]').exists()).toBe(true);v.unmount()
 })
 it('传球与盯防不把受伤结尾预览到队友身上',async()=>{
   for(const trigger of ['pass','mark']){

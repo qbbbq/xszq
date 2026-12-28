@@ -43,20 +43,31 @@ function undoGeneration(){
 }
 const abort=new AbortController()
 let timer=0, seq=0, started=Date.now()
+let highlight:number|undefined
 function transmit(at=current.value,run=playing.value){
+  highlight=undefined
   current.value=Math.round(at);playing.value=run
   if(!ready.value||!plan.value)return
   const w=frame.value?.contentWindow as Bridge|null
-  if(w)w.__skillStudio=JSON.stringify({seq:++seq,plan:plan.value,outcome:outcome.value,playing:run,speed:speed.value,seek_ms:current.value})
+  if(w){
+    w.__skillStudioTime=current.value
+    w.__skillStudio=JSON.stringify({seq:++seq,plan:plan.value,outcome:outcome.value,playing:run,speed:speed.value,seek_ms:current.value})
+  }
 }
 function updateClock(){
   const w=frame.value?.contentWindow as Bridge|null
   try {
     if(!w?.__skillStudioReady){ready.value=false;late.value=Date.now()-started>30000;return}
-    if(!ready.value){ready.value=true;late.value=false;transmit();return}
+    if(!ready.value){
+      ready.value=true;late.value=false
+      const pending=highlight;transmit();highlight=pending;return
+    }
     if(playing.value&&typeof w.__skillStudioTime==='number'){
       current.value=w.__skillStudioTime
-      if(current.value>=duration.value)playing.value=false
+      if(current.value>=duration.value){
+        playing.value=false
+        if(highlight!==undefined)jump(highlight,true)
+      }
     }
   } catch {ready.value=false;late.value=true}
 }
@@ -165,18 +176,48 @@ function originalWreath(){
   if(plan.value&&!selected.value&&!window.confirm('用原版罗花圈替换未保存分镜？可以撤销一步。'))return
   return generate(true,'罗花圈，七人鞠躬后回场')
 }
+function sameStyle(a?:Ending,b?:Ending){
+  if(!a||!b)return a===b
+  return a.ms===b.ms && a.power===b.power && a.text===b.text && a.color.toLowerCase()===b.color.toLowerCase()
+}
+function sameScene(a:Scene,b?:Scene){return a.kind===b?.kind&&sameStyle(a,b)}
+function samePlan(a:Plan,b:Plan){
+  return a.name===b.name&&a.trigger===b.trigger&&a.skill_id===b.skill_id&&a.scenes.length===b.scenes.length&&
+    a.scenes.every((s,i)=>sameScene(s,b.scenes[i]))&&
+    (Object.keys(endings) as ResultKey[]).every(k=>sameStyle(a.outcomes?.[k],b.outcomes?.[k]))
+}
+function keyScene(next:Plan,previous?:Plan){
+  // Prefer the changed effect over the common approach, contact and return.
+  let best=1,score=-1
+  for(let i=1;i<next.scenes.length-1;i++){
+    const s=next.scenes[i],old=previous?.scenes[i]
+    const change=previous?(old?.kind!==s.kind?30:!sameStyle(s,old)?15:0):0
+    const value=change+(['focus','impact','aura'].includes(s.kind)?0:6)+s.power
+    if(value>score){best=i;score=value}
+  }
+  return best
+}
 function generate(fresh:boolean, preset?:string){
   if(!loaded.value||!editable.value||busy.value||!(preset||input.value.trim()))return
   return task(async()=>{
     const prompt=preset||input.value.trim(), offline=!!preset||local.value
     const group=!fresh&&plan.value?.outcomes
     const result=await request<Plan>(endpoint+'/generate','POST',{mode:offline?'local':'ai',prompt,scenes:fresh?[]:plan.value?.scenes??[],...(group?{outcomes:group}:{})},{signal:abort.signal})
-    undo.value=plan.value?{plan:plan.value,selected:selected.value,direction:direction.value,prompt:preset?'':prompt,outcome:outcome.value}:undefined
-    plan.value=result
+    const previous=plan.value
     if(!canBranch.value)delete result.outcomes
+    const source=preset?'原版罗花圈':offline?'本地样例':'AI'
+    if(previous&&samePlan(previous,result)){
+      error.value=`${source}返回的分镜与当前版本完全相同。已保留原稿和描述，未自动重试。可以指定不同的特效或顺序。`
+      return
+    }
+    const unchanged=previous&&previous.scenes.map(s=>s.kind).join()===result.scenes.map(s=>s.kind).join()
+    undo.value=previous?{plan:previous,selected:selected.value,direction:direction.value,prompt:preset?'':prompt,outcome:outcome.value}:undefined
+    plan.value=result
     outcome.value=result.outcomes?(!fresh&&outcome.value||'down'):''
     direction.value=prompt;selected.value=0;if(!preset)input.value='';replay()
-    message.value=(preset?'原版罗花圈':offline?'本地样例':'AI 分镜')+'已生成，尚未保存。'
+    if(!outcome.value)highlight=keyScene(result,previous)
+    const summary=result.scenes.slice(1,-1).map(s=>labels[s.kind]).join(' → ')
+    message.value=`${source} · ${summary}。${unchanged?'镜头类型和顺序未变，请核对参数或结尾。':''}尚未保存。`
   })
 }
 function apply(action:'save'|'publish'|'withdraw'){
@@ -235,7 +276,7 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
         </fieldset>
       </div>
       <div class="strip" v-if="plan">
-        <button v-for="(scene,i) in plan.scenes" type="button" :key="i" :class="{active:active(i),chosen:editable&&focusIndex===i}" :aria-pressed="focusIndex===i" :style="{borderTopColor:scene.color}" @click="jump(i)">
+        <button v-for="(scene,i) in plan.scenes" type="button" :key="i" :class="{active:active(i),chosen:editable&&focusIndex===i}" :aria-pressed="focusIndex===i" :style="{borderTopColor:scene.color}" @click="jump(i,true)">
           <small>0{{ i+1 }} · {{scene.ms/1000}}s</small><b>{{labels[scene.kind]}}</b><small>强度 {{scene.power}}/5</small><span v-if="scene.text">{{scene.text}}</span>
         </button>
       </div>
@@ -265,18 +306,25 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
     <aside>
       <div class="title"><b>分镜导演</b><small>{{book.published?`实战 V${book.published.number}`:'未发布'}}</small></div>
       <template v-if="editable">
-        <button v-if="trigger==='intercept'" type="button" class="primary" data-wreath-original :disabled="busy||!loaded" @click="originalWreath">套用原版罗花圈 · 三种结尾</button>
+        <button v-if="trigger==='intercept'" type="button" data-wreath-original :disabled="busy||!loaded" @click="originalWreath">套用原版罗花圈 · 三种结尾</button>
         <small v-if="trigger==='intercept'">原版短开场和动作直接取自比赛引擎，不调用 AI。概率请在「概率与伤害」中单独设置。</small>
         <small v-if="!canBranch">传球与盯防仅预览公共段，不对接球队友或未命中者展示伤害。</small>
         <button v-if="canBranch&&plan&&!mismatch" type="button" data-toggle-outcomes :disabled="busy" @click="setEndings(plan.outcomes?undefined:defaultOutcomes())">{{plan.outcomes?'移除三种结尾':'添加三种结果动作'}}</button>
         <small v-if="!ai" class="ai-note" data-ai-note>AI 对话未启用。请管理员在服务端配置模型与凭据后重新打开工作室。不要在动画描述中填写密钥。</small>
         <select aria-label="生成方式" v-model="local" :disabled="busy"><option :value="false" :disabled="!ai">AI 对话{{ai?(provider?' · '+provider:''):'（未配置）'}}</option><option :value="true">本地样例 · 不调用 AI</option></select>
         <small v-if="local">支持花圈、狼影、气场、旋风、火焰、闪电、冲击波。动作由技能触发类型决定。</small>
-        <small v-else>发送技能名、触发动作、当前分镜、结果动作及本次描述到已配置的模型。</small>
+        <small v-else>AI 按描述编排特写、罗花圈、气场、狼影、闪电、旋风、火焰、碰撞和冲击波。基础动作由技能类型决定。技能名、触发动作及描述会发给模型，改稿时还会发送当前分镜和结尾。</small>
         <div class="presets"><button type="button" v-for="p in ['罗花圈，七人鞠躬后回场','黑狼与气场','旋风蓄力，火焰射门','加蓝色闪电，更强']" :key="p" :disabled="busy" @click="input=p">{{p}}</button></div>
         <div v-if="direction" class="quote">{{direction}}</div>
-        <textarea aria-label="动画描述" v-model="input" maxlength="800" :disabled="busy" rows="4" placeholder="描述开场、动作和回场，也可以接着说想改什么…" @keydown.ctrl.enter.prevent="generate(!plan)" />
-        <div class="actions"><button type="button" data-generate class="primary" :disabled="busy||!loaded||!input.trim()" @click="generate(!plan)">{{busy?'处理中…':plan?'继续修改':'生成动画'}}</button><button v-if="plan" type="button" :disabled="busy||!input.trim()" @click="generate(true)">重新创作</button><button v-if="undo" data-undo type="button" :disabled="busy" @click="undoGeneration">撤销改稿</button></div>
+        <textarea aria-label="动画描述" v-model="input" maxlength="800" :disabled="busy" rows="4" placeholder="例如：先出现紫色狼影，再落下蓝色闪电。Ctrl + Enter 从零创作" @keydown.ctrl.enter.prevent="generate(true)" />
+        <div class="actions">
+          <button type="button" data-generate class="primary" :disabled="busy||!loaded||!input.trim()" @click="generate(true)">{{busy?'处理中…':'生成新动画'}}</button>
+          <button v-if="plan" type="button" data-revise :disabled="busy||!loaded||mismatch||!input.trim()" @click="generate(false)">改当前动画</button>
+          <button v-if="undo" data-undo type="button" :disabled="busy" @click="undoGeneration">撤销改稿</button>
+        </div>
+        <small>新动画不沿用旧分镜或结尾。要保留原稿细改，请点「改当前动画」。</small>
+        <div v-if="error" role="alert">{{error}} <button v-if="!loaded" type="button" @click="load">重试</button></div>
+        <small role="status" v-if="message">{{message}}</small>
       </template>
       <div class="title"><b>版本记录</b><small>{{selected?`正在预览 V${selected}`:'草稿区'}}</small></div>
       <select v-if="book.history.length" aria-label="恢复历史版本" :value="selected" :disabled="busy" @change="changeVersion">
@@ -290,8 +338,7 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
         <button type="button" v-if="book.published" data-withdraw :disabled="busy" @click="apply('withdraw')">撤回</button>
       </div>
       <small v-if="mismatch">技能名称或触发方式不一致，请先保存技能配置再生成。</small>
-      <div v-if="error" role="alert">{{error}} <button v-if="!loaded" type="button" @click="load">重试</button></div>
-      <small role="status" v-if="message">{{message}}</small>
+      <div v-if="!editable&&error" role="alert">{{error}} <button v-if="!loaded" type="button" @click="load">重试</button></div>
     </aside>
   </div>
 </template>
