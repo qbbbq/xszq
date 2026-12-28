@@ -13,6 +13,8 @@ const TAIL_INDEX:={"exit":0,"injury":1,"down":2}
 const TAIL_LABEL:={"exit":"伤退","injury":"受伤","down":"倒地"}
 const SPOTS:=[Vector2(145,360),Vector2(260,282),Vector2(311,482),Vector2(450,229),Vector2(408,458),Vector2(552,555),Vector2(515,344),
 	Vector2(1132,360),Vector2(786,348),Vector2(985,486),Vector2(938,279),Vector2(782,197),Vector2(846,542),Vector2(770,456)]
+const Sweep=preload("res://skill_sweep.gd")
+var sweep:Sweep
 var plan:Dictionary={}
 var caster:=8
 var target:=6
@@ -42,10 +44,15 @@ func _ready():
 	title_font.base_font=get_theme_default_font()
 	title_font.variation_embolden=0.7
 
-func start(data:Dictionary,actor:int,other:int,result:String="") -> bool:
+func start(data:Dictionary,actor:int,other:int,result:String="",players:Array=[]) -> bool:
 	var length:=Plan.length_ms(data)
 	if not length or actor<0 or actor>=14 or other<0 or other>=14 or actor==other:return false
 	if result!="" and (not data.has("outcomes") or result not in Plan.OUTCOMES):return false
+	var use_sweep:bool=data.scenes.any(func(part):return part.kind=="sweep")
+	if use_sweep and (actor/7==other/7 or result=="exit"):return false
+	sweep=null
+	if use_sweep:
+		sweep=Sweep.new();sweep.setup(data,actor,other,players)
 	plan=data
 	caster=actor
 	target=other
@@ -135,7 +142,9 @@ func _draw():
 	var style:Dictionary=plan.outcomes[outcome] if in_tail() else s
 	var color:=Color(style.color)
 	var t:=cursor/1000
-	if short_opening:
+	if sweep!=null:
+		sweep.paint(self,self,s)
+	elif short_opening:
 		Field.paint(self,wreath_time(),caster,target,TAIL_INDEX[outcome] if in_tail() else -1,3.0,style if in_tail() else {})
 	else:
 		draw_action(s,t,Color(s.color))
@@ -208,8 +217,12 @@ func draw_labels(s:Dictionary,style:Dictionary,color:Color,t:float):
 		draw_string(title_font,Vector2(0,607),caption,HORIZONTAL_ALIGNMENT_CENTER,1280,30,Color.WHITE)
 	if not live:
 		draw_rect(Rect2(0,646,1280,74),Color("08162cf8"))
-		var line:="%02d  /  %02d      ·      %s"%[scene_index+1,plan.scenes.size(),{"approach":"接近","focus":"特写","wreath":"花圈过场","wolf":"狼影","lightning":"雷电","impact":"命中","aura":"气场","shockwave":"冲击波","wind":"旋风","fire":"火焰","return":"回场"}[s.kind]]
+		var line:="%02d  /  %02d      ·      %s"%[scene_index+1,plan.scenes.size(),{"approach":"接近","focus":"特写","wreath":"花圈过场","wolf":"狼影","lightning":"雷电","impact":"命中","aura":"气场","shockwave":"冲击波","wind":"旋风","sweep":"横扫刀光","fire":"火焰","return":"回场"}[s.kind]]
 		if in_tail():line="结果    ·    "+TAIL_LABEL[outcome]+"    /    强度 %d"%style.power
 		draw_string(title_font,Vector2(44,692),line,HORIZONTAL_ALIGNMENT_LEFT,550,22,accent)
-		draw_string(title_font,Vector2(660,692),"%.2f   /   %.2f  s"%[t,duration/1000.0],HORIZONTAL_ALIGNMENT_RIGHT,576,22,Color.WHITE)
+		# Keep the clock on a fixed glyph grid. No per-frame text shaping /
+		# cache turnover when dragging the scrubber or capturing every frame.
+		var clock:="%.2f  /  %.2f s"%[t,duration/1000.0]
+		for j in clock.length():
+			if clock[j]!=" ":draw_char(title_font,Vector2(1236-(clock.length()-j)*14,692),clock[j],22,Color.WHITE)
 		draw_rect(Rect2(0,715,1280*cursor/duration,5),accent)

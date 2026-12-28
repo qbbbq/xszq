@@ -1,6 +1,6 @@
 extends RefCounted
 
-const KINDS:=["focus","wreath","lightning","impact","aura","shockwave","wolf","fire","wind"]
+const KINDS:=["focus","wreath","lightning","impact","aura","shockwave","wolf","fire","wind","sweep"]
 const TRIGGERS:=["shot","pass","save","intercept","dribble","mark"]
 const MAX_ID:=9007199254740991
 
@@ -33,10 +33,17 @@ static func length_ms(p) -> int:
 	if not p.get("scenes") is Array or p.scenes.size()<3 or p.scenes.size()>8:return 0
 	if p.has("outcomes") and not valid_outcomes(p.outcomes):return 0
 	var total:=0
+	var sweep:=false
+	var wreath:=false
 	for i in p.scenes.size():
 		var s=p.scenes[i]
 		if not valid_style(s) or not number(s.get("ms"),300,2500):return 0
 		var allowed:=["approach"] if i==0 else (["return"] if i==p.scenes.size()-1 else KINDS)
 		if s.get("kind") not in allowed:return 0
+		if s.kind=="sweep":
+			if sweep or p.trigger!="intercept":return 0
+			sweep=true
+		if s.kind=="wreath":wreath=true
+		if sweep and wreath:return 0
 		total+=int(s.ms)
 	return total if total<=10000 else 0

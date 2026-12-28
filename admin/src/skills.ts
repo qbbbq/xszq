@@ -1,7 +1,7 @@
 import { groups } from './attributes'
 
 export interface Effect {scope:string;kind:string;stat:number;percent:number;seconds:number;exclude_keeper:boolean}
-export interface Contact {exclusive?:boolean;chance:number;injury:number;injury_roll_seconds?:number;exit:number;down:number;duration:number;loss:number;count:number;target:string;exclude_keeper:boolean}
+export interface Contact {allow_miss?:boolean;exclusive?:boolean;chance:number;injury:number;injury_roll_seconds?:number;exit:number;down:number;duration:number;loss:number;count:number;target:string;exclude_keeper:boolean}
 export interface Rebound {chance:number;cooldown:number;miss:boolean;save:boolean;block:boolean}
 export interface Play {mode:string;radius:number;safe:boolean;unstoppable:boolean;control:string;order:string;count:number;keeper:boolean;seconds:number;loss:number;aim:number;goal:number}
 export interface Transfer {
@@ -128,7 +128,8 @@ export function describeSkill(c:SkillConfig):string {
   }
   const injury = number(r.injury), exit = number(r.exit), down = number(r.down)
   if (injury+down+exit > 0) {
-    if(r.exclusive)text += '；接触结果三选一（抵抗、防护仍生效）'
+    if(r.allow_miss)text += `；倒地与受伤互斥，无伤${g((10000-injury-down)/100)}%（抵抗、防护仍生效）`
+    else if(r.exclusive)text += '；接触结果三选一（抵抗、防护仍生效）'
     const targets:Record<string,string> = {keeper:'对方门将',random:`随机${number(r.count)}名对手`,opponent:'对位球员'}
     text += `；${targets[r.target] ?? r.target}`
     if (down > 0) text += `倒地${g(down/100)}%（${g(number(r.duration)/60)}分钟）`

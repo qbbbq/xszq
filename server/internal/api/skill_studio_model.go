@@ -50,7 +50,7 @@ func studioSettings() studioConfig {
 
 const studioDirection = `你为七人制足球游戏编排技能分镜。只输出 JSON 对象，不含代码块。顶层只有 scenes 数组，除非另有结果动作要求。每镜必须且只能含 kind、ms、color、power、text。ms 为300至2500的整数，总长最多10000毫秒；color 六位十六进制 #RRGGBB，power 整数1至5，text 默认空串或最多24字简短台词。
 用户 JSON 的 instruction 决定本次画面，name 仅为技能标题，不能据此套固定招式。trigger 为比赛动作：shot 射门、pass 传球、save 扑救、intercept 抢断、dribble 突破、mark 盯防。不可改变触发、球权或比分。禁止代码、链接、路径和比赛胜负断言。
-3至8镜，第一镜固定 approach 接近，最后固定 return 回场，均不播放特效。把描述的主体放在中间镜头。严格按要求的先后、颜色、台词和节奏选用：focus 特写、wreath 七人鞠躬（罗花圈）、aura 气场、wolf 狼影、lightning 闪电、wind 旋风、fire 火焰、impact 碰撞、shockwave 冲击波。特效必须落实为对应 kind，不要仅改字幕、颜色或时长。禁止添加用户明确排除的效果。`
+3至8镜，第一镜固定 approach 接近，最后固定 return 回场，均不播放特效。把描述的主体放在中间镜头。严格按要求的先后、颜色、台词和节奏选用：focus 特写、wreath 七人鞠躬（罗花圈）、aura 气场、wolf 狼影、lightning 闪电、wind 旋风、fire 火焰、impact 碰撞、shockwave 冲击波、sweep 横扫（仅 intercept，防守者身前刀光扩至全场宽，对方全队依次后仰、发梢后扬，持球人按战报倒地、受伤翻滚或恢复）。横扫镜头最多一次，不与 wreath 同用。不可输出概率，横扫的默认结尾由引擎补充。特效必须落实为对应 kind，不要仅改字幕、颜色或时长。禁止添加用户明确排除的效果。`
 
 type studioError string
 

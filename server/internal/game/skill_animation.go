@@ -86,6 +86,7 @@ func (p AnimationPlan) Valid() bool {
 		return false
 	}
 	total := 0
+	sweep, wreath := false, false
 	for i, f := range p.Scenes {
 		if f.MS < 300 || f.MS > 2500 || f.Power < 1 || f.Power > 5 || !animationColor.MatchString(f.Color) || utf8.RuneCountInString(f.Text) > 24 || strings.IndexFunc(f.Text, unicode.IsControl) >= 0 {
 			return false
@@ -101,14 +102,30 @@ func (p AnimationPlan) Valid() bool {
 			}
 		default:
 			switch f.Kind {
-			case "focus", "aura", "lightning", "wreath", "impact", "shockwave", "wolf", "wind", "fire":
+			case "sweep":
+				if p.Trigger != "intercept" || sweep {
+					return false
+				}
+				sweep = true
+			case "wreath":
+				wreath = true
+			case "focus", "aura", "lightning", "impact", "shockwave", "wolf", "wind", "fire":
 			default:
 				return false
 			}
 		}
 		total += f.MS
 	}
-	return total <= 10000 && p.Outcomes.Valid()
+	return !(sweep && wreath) && total <= 10000 && p.Outcomes.Valid()
+}
+
+func (p AnimationPlan) HasSweep() bool {
+	for _, f := range p.Scenes {
+		if f.Kind == "sweep" {
+			return true
+		}
+	}
+	return false
 }
 func (s *Service) AnimationSkill(id uint64) (SkillRow, error) {
 	if !safeCatalogID(id) {
@@ -153,6 +170,19 @@ func animationMatches(row SkillRow, p AnimationPlan) bool {
 	return p.Valid() && row.ID == p.SkillID && p.Name == row.Edit.Skill && p.Trigger == row.Edit.Config.Trigger
 }
 
+// An animation never changes match effects. Don't attach a carrier-only
+// cut-in to a random-target, stackable or forced-exit rule, even after edits.
+func animationPlayable(row SkillRow, p AnimationPlan) bool {
+	if !row.Enabled || !animationMatches(row, p) {
+		return false
+	}
+	if !p.HasSweep() {
+		return true
+	}
+	r := row.Edit.Config.Contact
+	return r.Exit == 0 && (r.Injury+r.Down == 0 || (r.Exclusive && r.Target == "opponent" && r.Count == 1))
+}
+
 // Compare-and-swap prevents an old browser tab from publishing over a newer edit.
 func (s *Service) EditAnimation(id, revision, number uint64, action, operator, prompt string, plan AnimationPlan) (AnimationBook, error) {
 	b, err := s.AnimationBook(id)
@@ -190,7 +220,7 @@ func (s *Service) EditAnimation(id, revision, number uint64, action, operator, p
 					break
 				}
 			}
-			if pick == nil || !skill.Enabled || !animationMatches(skill, pick.Plan) {
+			if pick == nil || !animationPlayable(skill, pick.Plan) {
 				return b, ErrInvalid
 			}
 			b.Published = pick
@@ -242,7 +272,7 @@ func (s *Service) LiveAnimations() ([]AnimationPlan, error) {
 	}
 	for _, row := range rows {
 		var d AnimationDraft
-		if json.Unmarshal([]byte(row.Published), &d) == nil && animationMatches(enabled[row.ID], d.Plan) {
+		if json.Unmarshal([]byte(row.Published), &d) == nil && animationPlayable(enabled[row.ID], d.Plan) {
 			out = append(out, d.Plan)
 		}
 	}

@@ -262,7 +262,9 @@ func (c SkillConfig) configError() SkillValidationError {
 		}
 	}
 	switch {
-	case r.Exclusive && r.Exit+r.Injury+r.Down != 10000:
+	case r.AllowMiss && (!r.Exclusive || c.Trigger != "intercept" || r.Target != "opponent" || r.Count != 1 || r.Exit != 0 || r.Down+r.Injury > 10000):
+		return "横扫式接触仅适用于拦截时的单名对位球员，伤退须为 0，倒地与受伤合计不能超过 100%。"
+	case r.Exclusive && !r.AllowMiss && r.Exit+r.Injury+r.Down != 10000:
 		return "三选一模式下，倒地、受伤和伤退的概率之和必须为 100%。"
 	case r.Exit+r.Injury > 10000:
 		return "受伤和伤退概率之和不能超过 100%。"

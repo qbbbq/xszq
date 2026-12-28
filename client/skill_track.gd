@@ -5,6 +5,7 @@ const Film=preload("res://skill_film.gd")
 var cues:Array=[]
 var next:=0
 var film:Film
+var roster:Array=[]
 
 func bind(view:Control):
 	film=Film.new()
@@ -34,6 +35,7 @@ static func version_of(p:Dictionary,i:int,club:Array,nation:bool) -> int:
 
 func prepare(items,report:Dictionary,club:Array,nation:bool,now:int):
 	cues.clear()
+	roster=report.get("players",[])
 	next=0
 	if film:film.hide()
 	if not items is Array:return
@@ -83,6 +85,7 @@ func prepare(items,report:Dictionary,club:Array,nation:bool,now:int):
 		var key:=Vector3i(cue.actor,cue.target,cue.at)
 		if counts[key]==1 and cue.plan.has("outcomes") and cue.valid_target:
 			cue.outcome=outcomes.get(key,"")
+			if cue.outcome=="exit" and cue.plan.scenes.any(func(part):return part.kind=="sweep"):cue.outcome=""
 	cues.sort_custom(func(a,b):return a.at<b.at)
 	reset(now)
 
@@ -101,6 +104,7 @@ static func resolved_success(events:Array,index:int) -> bool:
 func append_cue(roles:Array,at:int,trigger:String,actor:int,other:int):
 	if actor<0 or actor>=roles.size() or roles[actor].get("trigger")!=trigger:return
 	var valid:=other!=actor and other>=0 and other<14
+	if (not valid or actor/7==other/7) and roles[actor].scenes.any(func(part):return part.kind=="sweep"):return
 	if not valid:other=8 if actor<7 else 6
 	cues.append({"at":at,"actor":actor,"target":other,"plan":roles[actor],"valid_target":valid,"outcome":""})
 
@@ -116,4 +120,4 @@ func tick(now:int,delta:float):
 	while next<cues.size() and cues[next].at<=now:
 		var cue:Dictionary=cues[next]
 		next+=1
-		if not film.visible:film.start(cue.plan,cue.actor,cue.target,cue.outcome)
+		if not film.visible:film.start(cue.plan,cue.actor,cue.target,cue.outcome,roster)

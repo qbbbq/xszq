@@ -282,7 +282,9 @@ func (c SkillConfig) description() string {
 		text += fmt.Sprintf("（%g分钟）", float64(e.Seconds)/60)
 	}
 	if r.Injury+r.Down+r.Exit > 0 {
-		if r.Exclusive {
+		if r.AllowMiss {
+			text += fmt.Sprintf("；倒地与受伤互斥，无伤%g%%（抵抗、防护仍生效）", float64(10000-r.Down-r.Injury)/100)
+		} else if r.Exclusive {
 			text += "；接触结果三选一（抵抗、防护仍生效）"
 		}
 		text += "；" + map[string]string{"keeper": "对方门将", "random": fmt.Sprintf("随机%d名对手", r.Count), "opponent": "对位球员"}[r.Target]

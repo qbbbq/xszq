@@ -30,7 +30,8 @@ const chips = computed(() => {
   if (c.trigger !== 'mark' && (r.injury || r.exit || r.down)) {
     const targets: Record<string, string> = { keeper: '对方门将', opponent: '对位球员', random: `随机${r.count}名对手` }
     const target = targets[r.target] ?? r.target ?? ''
-    if (r.exclusive) list.push({text:'结果三选一',tone:'blue'})
+    if (r.allow_miss) list.push({text:`持球人无伤 ${(10000-r.injury-r.down)/100}%`,tone:'blue'})
+    else if (r.exclusive) list.push({text:'结果三选一',tone:'blue'})
     if (r.injury) list.push({ text: `${target}受伤 ${r.injury / 100}%`, tone: 'red' })
     if (r.injury > 0 && (r.injury_roll_seconds ?? 0) > 0) list.push({ text: `受伤翻滚 ${r.injury_roll_seconds} 秒`, tone: 'orange' })
     if (r.exit) list.push({ text: `${target}伤退 ${r.exit / 100}%`, tone: 'red' })
@@ -53,16 +54,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   <div class="showcase-backdrop" data-showcase-dialog role="dialog" aria-modal="true" :aria-label="`技能展示动画：${name}`" @click.self="close">
     <section class="showcase">
       <header>
-        <div><small>技能展示动画</small><h3>{{ name }}</h3></div>
+        <div><small>{{studio?.preview?'独立样片':'技能展示动画'}}</small><h3>{{studio?.preview?'横扫':name}}</h3></div>
         <button type="button" data-showcase-close @click="close">关闭</button>
       </header>
       <SkillStudio ref="studio" :id="skillId" :name="name" :trigger="trigger" />
+      <template v-if="!studio?.preview">
       <div class="chips">
         <div v-for="(item, i) in chips" :key="i" class="chip" :class="item.tone" :style="{ '--i': i }">{{ item.text }}</div>
         <div v-if="!chips.length" class="chip neutral">技能发动</div>
       </div>
       <p class="summary" data-showcase-description>{{ summary }}</p>
       <small>{{triggerLabel}} · 冷却 {{config.cooldown / 60}} 分钟 · 动画不改变比赛结算</small>
+      </template>
     </section>
   </div>
 </template>

@@ -4,7 +4,7 @@ import { request } from '../api'
 import { can } from '../access'
 
 const props = defineProps<{ id:number; name:string; trigger:string }>()
-const labels = { approach:'球场接近', focus:'镜头特写', wreath:'罗花圈', aura:'气场', wolf:'狼影', lightning:'闪电', wind:'旋风', fire:'火焰', impact:'碰撞', shockwave:'冲击波', return:'回到比赛' }
+const labels = { approach:'球场接近', focus:'镜头特写', wreath:'罗花圈', sweep:'横扫', aura:'气场', wolf:'狼影', lightning:'闪电', wind:'旋风', fire:'火焰', impact:'碰撞', shockwave:'冲击波', return:'回到比赛' }
 type Scene = {kind:keyof typeof labels; ms:number; power:number; color:string; text:string}
 const endings={down:'倒地起身',injury:'受伤翻滚',exit:'伤退抬离'}
 type ResultKey=keyof typeof endings
@@ -19,17 +19,22 @@ type Draft = {number:number; operator:string; created:number; prompt:string; pla
 type Book = {revision:number; history:Draft[]; published:Draft|null}
 type Bridge = Window & {__skillStudio?:string; __skillStudioReady?:boolean; __skillStudioTime?:number}
 const endpoint=`/skills/${props.id}/animation`
-const editable=computed(()=>can('skills.edit'))
+const sample=shallowRef<Plan>(), preview=ref(false)
+const editable=computed(()=>!preview.value&&can('skills.edit'))
 const book=shallowRef<Book>({revision:0,history:[],published:null})
-const plan=shallowRef<Plan>(), selected=ref(0), ready=ref(false), loaded=ref(false), ai=ref(false)
+const draftPlan=shallowRef<Plan>()
+const plan=computed({get:()=>preview.value?sample.value:draftPlan.value,set:(v:Plan|undefined)=>{draftPlan.value=v}})
+const sweeping=computed(()=>!!plan.value?.scenes.some(s=>s.kind==='sweep'))
+const visibleEndings=computed<Partial<Record<ResultKey,string>>>(()=>sweeping.value?{down:'直接倒地',injury:'受伤翻滚'}:endings)
+const selected=ref(0), ready=ref(false), loaded=ref(false), ai=ref(false)
 const busy=ref(false), error=ref(''), message=ref(''), input=ref(''), direction=ref(''), local=ref(true)
 const frame=ref<HTMLIFrameElement>(), current=ref(0), speed=ref(1), playing=ref(false), late=ref(false), reload=ref(0)
 const baseDuration=computed(()=>plan.value?.scenes.reduce((n,f)=>n+f.ms,0)??0)
-const canBranch=computed(()=>![props.trigger,plan.value?.trigger].some(t=>t==='pass'||t==='mark'))
+const canBranch=computed(()=>preview.value||![props.trigger,plan.value?.trigger].some(t=>t==='pass'||t==='mark'))
 function pauseEditing(){if(playing.value)transmit(current.value,false)}
 const ending=computed(()=>outcome.value?plan.value?.outcomes?.[outcome.value]:undefined)
 const duration=computed(()=>baseDuration.value+(ending.value?.ms??0))
-const mismatch=computed(()=>!!plan.value && (plan.value.name!==props.name||plan.value.trigger!==props.trigger))
+const mismatch=computed(()=>!preview.value&&!!plan.value && (plan.value.name!==props.name||plan.value.trigger!==props.trigger))
 const draft=computed(()=>book.value.history.find(d=>d.number===selected.value))
 const provider=ref('')
 const undo=shallowRef<{plan:Plan; selected:number; direction:string; prompt:string; index?:number; outcome?:ResultKey|''}>()
@@ -73,11 +78,13 @@ function updateClock(){
 }
 function retry(){ready.value=false;late.value=false;started=Date.now();reload.value++}
 function replay(){focusIndex.value=0;editHint.value='';transmit(0,true)}
-function canLeave(){return (!plan.value || !!selected.value || window.confirm('当前分镜尚未保存，确定放弃？'))}
-defineExpose({canLeave})
+function canLeave(){return (!draftPlan.value || !!selected.value || window.confirm('当前分镜尚未保存，确定放弃？'))}
+defineExpose({canLeave,preview})
 function restore(d:Draft){if(canLeave())choose(d)}
 function choose(d:Draft){
-  undo.value=undefined;selected.value=d.number;direction.value=d.prompt;plan.value=d.plan;outcome.value=canBranch.value&&d.plan.outcomes?(outcome.value||'down'):'';message.value='';error.value='';replay()
+  undo.value=undefined;selected.value=d.number;direction.value=d.prompt;plan.value=d.plan
+  const last=sweeping.value&&outcome.value==='exit'?'':outcome.value
+  outcome.value=canBranch.value&&d.plan.outcomes?(last||'down'):'';message.value='';error.value='';replay()
 }
 function changeVersion(event:Event){
   const select=event.target as HTMLSelectElement
@@ -88,7 +95,7 @@ function changeVersion(event:Event){
 const focusIndex=ref(0)
 const shot=computed(()=>plan.value?.scenes[focusIndex.value])
 const middle=computed(()=>focusIndex.value>0 && focusIndex.value<(plan.value?.scenes.length??0)-1)
-const effects=(Object.keys(labels) as Scene['kind'][]).filter(k=>k!=='approach'&&k!=='return')
+const effects=(Object.keys(labels) as Scene['kind'][]).filter(k=>k!=='approach'&&k!=='return'&&(k!=='sweep'||props.trigger==='intercept'))
 const limitMs=computed(()=>Math.min(2500,10000-baseDuration.value+(shot.value?.ms??0)))
 const editHint=ref('')
 function jump(i:number,mid=false){
@@ -100,13 +107,20 @@ function jump(i:number,mid=false){
 function revise(scenes:Scene[],index:number){
   const before=plan.value
   if(!before||busy.value||!editable.value||mismatch.value||!scenes[index])return
+  const waves=scenes.filter(s=>s.kind==='sweep').length
+  if(waves&&(before.trigger!=='intercept'||waves>1||scenes.some(s=>s.kind==='wreath'))){editHint.value='横扫仅用于拦截，每组分镜限一次，不能与罗花圈同用。';return}
   if(scenes.length<3||scenes.length>8||scenes.reduce((n,s)=>n+s.ms,0)>10000||scenes.some((s,i)=>
     !Number.isInteger(s.ms)||s.ms<300||s.ms>2500||!Number.isInteger(s.power)||s.power<1||s.power>5||
     !/^#[0-9a-fA-F]{6}$/.test(s.color)||Array.from(s.text).length>24||/\p{Cc}/u.test(s.text)||
     (i===0?s.kind!=='approach':i===scenes.length-1?s.kind!=='return':!effects.some(kind=>kind===s.kind))
   )){editHint.value='请检查分镜：每镜 300–2500 毫秒，总长最多 10 秒，台词最多 24 字且不能含控制字符。';return}
   undo.value={plan:before,selected:selected.value,direction:direction.value,prompt:'',index:focusIndex.value,outcome:outcome.value}
-  plan.value={...before,scenes};selected.value=0;error.value='';message.value='分镜已精调，尚未保存。'
+  const updated={...before,scenes}
+  if(waves&&!sweeping.value){
+    updated.outcomes??=sample.value?.outcomes??defaultOutcomes()
+    if(outcome.value==='exit')outcome.value=''
+  }
+  plan.value=updated;selected.value=0;error.value='';message.value='分镜已精调，尚未保存。'
   jump(index,true)
 }
 function tune(key:keyof Scene,event:Event){
@@ -139,9 +153,9 @@ async function task(fn:()=>Promise<void>){
   try{await fn()}catch(e){error.value=(e as Error).message}finally{busy.value=false}
 }
 function load(){return task(async()=>{
-  const data=await request<{book:Book; ai:boolean; provider?:string}>(endpoint,'GET',undefined,{signal:abort.signal})
+  const data=await request<{book:Book; sweep?:Plan; ai:boolean; provider?:string}>(endpoint,'GET',undefined,{signal:abort.signal})
   if(!data?.book)throw Error('工作室暂不可用')
-  book.value=data.book;ai.value=data.ai;provider.value=data.provider??'';local.value=!ai.value;loaded.value=true
+  sample.value=data.sweep;book.value=data.book;ai.value=data.ai;provider.value=data.provider??'';local.value=!ai.value;loaded.value=true
   const initial=book.value.history[0]??book.value.published
   if(initial)choose(initial)
 })}
@@ -170,6 +184,25 @@ function tuneEnding(key:keyof Ending,event:Event){
   if(before[key]===value)return
   setEndings({...group,[k]:after})
   transmit(baseDuration.value+Math.floor(after.ms/2),false)
+}
+// A read-only sample has its own cursor and never replaces the selected
+// player's editable plan, even if that skill isn't an interception.
+let resume:{outcome:ResultKey|'';at:number;index:number;run:boolean;highlight?:number}|undefined
+function toggleSweepSample(){
+  if(busy.value||!sample.value)return
+  if(!preview.value){
+    resume={outcome:outcome.value,at:current.value,index:focusIndex.value,run:playing.value,highlight}
+    preview.value=true;outcome.value='injury';replay();highlight=1
+  }else if(resume){
+    preview.value=false;outcome.value=resume.outcome;focusIndex.value=resume.index
+    transmit(resume.at,resume.run);highlight=resume.highlight;resume=undefined
+  }
+}
+const sweepPrompt='横扫，防守球员身前发出刀光，扩至全场宽，对手依次后仰、头发后扬；持球人按战报受伤翻滚、倒地或站稳。'
+function originalSweep(){
+  if(props.trigger!=='intercept'||!loaded.value||!editable.value||busy.value)return
+  if(plan.value&&!selected.value&&!window.confirm('用横扫替换未保存分镜？可以撤销一步。'))return
+  return generate(true,sweepPrompt)
 }
 function originalWreath(){
   if(!loaded.value||!editable.value||busy.value)return
@@ -205,7 +238,7 @@ function generate(fresh:boolean, preset?:string){
     const result=await request<Plan>(endpoint+'/generate','POST',{mode:offline?'local':'ai',prompt,scenes:fresh?[]:plan.value?.scenes??[],...(group?{outcomes:group}:{})},{signal:abort.signal})
     const previous=plan.value
     if(!canBranch.value)delete result.outcomes
-    const source=preset?'原版罗花圈':offline?'本地样例':'AI'
+    const source=preset===sweepPrompt?'横扫模板':preset?'原版罗花圈':offline?'本地样例':'AI'
     if(previous&&samePlan(previous,result)){
       error.value=`${source}返回的分镜与当前版本完全相同。已保留原稿和描述，未自动重试。可以指定不同的特效或顺序。`
       return
@@ -214,14 +247,17 @@ function generate(fresh:boolean, preset?:string){
     undo.value=previous?{plan:previous,selected:selected.value,direction:direction.value,prompt:preset?'':prompt,outcome:outcome.value}:undefined
     plan.value=result
     outcome.value=result.outcomes?(!fresh&&outcome.value||'down'):''
+    if(sweeping.value&&(outcome.value==='exit'||fresh))outcome.value=result.outcomes?'injury':''
     direction.value=prompt;selected.value=0;if(!preset)input.value='';replay()
-    if(!outcome.value)highlight=keyScene(result,previous)
+    if(sweeping.value&&fresh)highlight=result.scenes.findIndex(s=>s.kind==='sweep')
+    else if(!outcome.value)highlight=keyScene(result,previous)
     const summary=result.scenes.slice(1,-1).map(s=>labels[s.kind]).join(' → ')
     message.value=`${source} · ${summary}。${unchanged?'镜头类型和顺序未变，请核对参数或结尾。':''}尚未保存。`
   })
 }
 function apply(action:'save'|'publish'|'withdraw'){
   if(!loaded.value||!editable.value||busy.value)return
+  if(preview.value)return
   if(action!=='save'&&!window.confirm(action==='publish'?`确认将第 ${selected.value} 版用于实战？仅改变表现，不调整技能数值。`:'确认撤回？新加载的比赛将恢复默认表现。'))return
   return task(async()=>{
     const body={action,revision:book.value.revision,...(action==='save'?{plan:plan.value,prompt:direction.value}:action==='publish'?{number:selected.value}:{})}
@@ -259,13 +295,14 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
       </div>
       <div class="endings" v-if="canBranch && plan?.outcomes">
         <div class="actions" aria-label="结果预览">
-          <b>回场后</b>
-          <button type="button" data-outcome="" :aria-pressed="outcome===''" @click="selectEnding('')">无命中</button>
-          <button v-for="(name,k) in endings" :key="k" type="button" :data-outcome="k" :aria-pressed="outcome===k" @click="selectEnding(k)">{{name}} · {{plan.outcomes[k].ms/1000}}s</button>
+          <b>{{sweeping?'持球人':'回场后'}}</b>
+          <button type="button" data-outcome="" :aria-pressed="outcome===''" @click="selectEnding('')">{{sweeping?'站稳 · 无伤':'无命中'}}</button>
+          <button v-for="(name,k) in visibleEndings" :key="k" type="button" :data-outcome="k" :aria-pressed="outcome===k" @click="selectEnding(k)">{{name}} · {{plan.outcomes[k].ms/1000}}s</button>
         </div>
-        <small>选择一种结果预览。实战只对战报中明确命中的对位球员播放结尾；抵抗成功、随机目标不匹配时只播公共段。</small>
+        <small v-if="sweeping">刀光扫过时全队依次后仰，只有持球人可能倒地或翻滚。实战结果以战报为准。</small>
+        <small v-else>选择一种结果预览。实战只对战报中明确命中的对位球员播放结尾；抵抗成功、随机目标不匹配时只播公共段。</small>
         <fieldset v-if="ending && outcome && editable && !mismatch" class="fine" :key="outcome" :disabled="busy" @focusin="pauseEditing" data-ending-edit>
-          <legend>{{endings[outcome]}} · 仅调整这个结尾</legend>
+          <legend>{{visibleEndings[outcome]}} · 仅调整这个结尾</legend>
           <div class="fields">
             <label>时长（毫秒）<input aria-label="结果时长" type="number" min="1000" max="7000" step="1" :value="ending.ms" @change="tuneEnding('ms',$event)"></label>
             <label>强度<select aria-label="结果强度" :value="ending.power" @change="tuneEnding('power',$event)"><option v-for="n in 5" :key="n" :value="n">{{n}} / 5</option></select></label>
@@ -304,16 +341,25 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
       </fieldset>
     </div>
     <aside>
+      <button v-if="sample" type="button" data-sweep-preview class="primary" :disabled="busy" @click="toggleSweepSample">{{preview?'返回当前技能':'独立预览 · 横扫'}}</button>
+      <template v-if="preview">
+        <div class="title"><b>横扫 · 防守拦截</b><small>独立样片</small></div>
+        <span>防守球员身前发出刀光，横跨球场，对手依次后仰。点画面下方切换持球人的反应。</span>
+        <small>不调用 AI，不改当前技能。要套用，请返回拦截类技能并选择「套用横扫」。</small>
+      </template>
+      <template v-else>
       <div class="title"><b>分镜导演</b><small>{{book.published?`实战 V${book.published.number}`:'未发布'}}</small></div>
       <template v-if="editable">
+        <button v-if="trigger==='intercept'" type="button" data-sweep-original :disabled="busy||!loaded" @click="originalSweep">套用横扫 · 全场刀光</button>
+        <small v-if="trigger==='intercept'">只替换动画草稿，保留当前技能名。要命名为「横扫」，请先在技能配置中保存名称。伤害仅限单名对位球员，结果互斥且伤退为 0。</small>
         <button v-if="trigger==='intercept'" type="button" data-wreath-original :disabled="busy||!loaded" @click="originalWreath">套用原版罗花圈 · 三种结尾</button>
         <small v-if="trigger==='intercept'">原版短开场和动作直接取自比赛引擎，不调用 AI。概率请在「概率与伤害」中单独设置。</small>
         <small v-if="!canBranch">传球与盯防仅预览公共段，不对接球队友或未命中者展示伤害。</small>
-        <button v-if="canBranch&&plan&&!mismatch" type="button" data-toggle-outcomes :disabled="busy" @click="setEndings(plan.outcomes?undefined:defaultOutcomes())">{{plan.outcomes?'移除三种结尾':'添加三种结果动作'}}</button>
+        <button v-if="canBranch&&plan&&!mismatch" type="button" data-toggle-outcomes :disabled="busy" @click="setEndings(plan.outcomes?undefined:(sweeping&&sample?.outcomes||defaultOutcomes()))">{{sweeping?(plan.outcomes?'移除倒地和翻滚':'添加倒地和翻滚'):(plan.outcomes?'移除三种结尾':'添加三种结果动作')}}</button>
         <small v-if="!ai" class="ai-note" data-ai-note>AI 对话未启用。请管理员在服务端配置模型与凭据后重新打开工作室。不要在动画描述中填写密钥。</small>
         <select aria-label="生成方式" v-model="local" :disabled="busy"><option :value="false" :disabled="!ai">AI 对话{{ai?(provider?' · '+provider:''):'（未配置）'}}</option><option :value="true">本地样例 · 不调用 AI</option></select>
-        <small v-if="local">支持花圈、狼影、气场、旋风、火焰、闪电、冲击波。动作由技能触发类型决定。</small>
-        <small v-else>AI 按描述编排特写、罗花圈、气场、狼影、闪电、旋风、火焰、碰撞和冲击波。基础动作由技能类型决定。技能名、触发动作及描述会发给模型，改稿时还会发送当前分镜和结尾。</small>
+        <small v-if="local">支持横扫（仅拦截）、花圈、狼影、气场、旋风、火焰、闪电、冲击波。动作由技能触发类型决定。</small>
+        <small v-else>AI 按描述编排横扫（仅拦截）、特写、罗花圈、气场、狼影、闪电、旋风、火焰、碰撞和冲击波。基础动作由技能类型决定。技能名、触发动作及描述会发给模型，改稿时还会发送当前分镜和结尾。</small>
         <div class="presets"><button type="button" v-for="p in ['罗花圈，七人鞠躬后回场','黑狼与气场','旋风蓄力，火焰射门','加蓝色闪电，更强']" :key="p" :disabled="busy" @click="input=p">{{p}}</button></div>
         <div v-if="direction" class="quote">{{direction}}</div>
         <textarea aria-label="动画描述" v-model="input" maxlength="800" :disabled="busy" rows="4" placeholder="例如：先出现紫色狼影，再落下蓝色闪电。Ctrl + Enter 从零创作" @keydown.ctrl.enter.prevent="generate(true)" />
@@ -339,6 +385,7 @@ onBeforeUnmount(()=>{abort.abort();window.clearInterval(timer)})
       </div>
       <small v-if="mismatch">技能名称或触发方式不一致，请先保存技能配置再生成。</small>
       <div v-if="!editable&&error" role="alert">{{error}} <button v-if="!loaded" type="button" @click="load">重试</button></div>
+      </template>
     </aside>
   </div>
 </template>

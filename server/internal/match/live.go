@@ -5,6 +5,8 @@ import "math/rand/v2"
 // Only version-bound match skills carry Live. Archived rules and fixed drills
 // retain their original cadence. All probabilities here are basis points.
 type LiveSkill struct {
+	// With this opt-in, the unused end of the exclusive interval is a miss.
+	AllowMiss         bool   `json:"allow_miss,omitempty" optional:"true"`
 	Exclusive         bool   `json:"exclusive,omitempty" optional:"true"`
 	Chance            int    `json:"chance"`
 	Target            string `json:"target"`
