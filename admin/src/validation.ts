@@ -43,6 +43,7 @@ export function toUpdatePayload(p: PlayerFields): PlayerFields {
     country: p.country.trim(), club: p.club.trim(), base_attributes: { ...p.base_attributes }, skill, skill_level: skill ? p.skill_level : null,
     birthday: p.birthday, birthday_note: p.birthday_note, bio: p.bio, portrait_file: p.portrait_file,
     portrait_default: p.portrait_default, skill_description: p.skill_description,
+    ...(skill && p.skill_choice ? {skill_choice:{...p.skill_choice}} : {}),
     ...(p.portrait_change ? { portrait_change: { ...p.portrait_change } } : {}),
   }
 }

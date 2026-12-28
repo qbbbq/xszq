@@ -3,10 +3,11 @@ import { can } from '../access'
 import { computed, onMounted, ref, watch } from 'vue'
 import { request } from '../api'
 import SkillConflicts from '../components/SkillConflicts.vue'
+import SkillStudio from '../components/SkillStudio.vue'
 import SkillShowcase from '../components/SkillShowcase.vue'
 import PlayRules, {emptyPlay} from '../components/PlayRules.vue'
 import TransferRules from '../components/TransferRules.vue'
-import { customSkillError, describeSkill, reductions, skillAttributes, statNames, type Effect, type SkillConfig, type SkillRow } from '../skills'
+import { triggerNames, customSkillError, describeSkill, reductions, skillAttributes, statNames, type Effect, type SkillConfig, type SkillRow } from '../skills'
 
 const rows=ref<SkillRow[]>([]), selected=ref<SkillRow>(), query=ref(''), onlyLive=ref(false)
 const busy=ref(false), notice=ref(''), original=ref('')
@@ -129,15 +130,72 @@ function changeStat(e:Effect,event:Event){
 const risks={down:'倒地',injury:'受伤',exit:'直接伤退'} as const
 const cards={yellow:'黄牌',red:'直接红牌'} as const
 const matches=computed(()=>rows.value.filter(r=>(!onlyLive.value||r.enabled)&&`${r.name} ${r.skill} ${r.id}`.toLowerCase().includes(query.value.trim().toLowerCase())))
+type Studio=InstanceType<typeof SkillStudio>
+type Blueprint={id:number;edit:SkillRow['edit'];plan?:Studio['plan'];prompt?:string}
+const library=ref(false), items=ref<Blueprint[]>([]),current=ref<Blueprint>(),studio=ref<Studio>()
+const loadingLibrary=ref(false),autoTrigger=ref(false),studioKey=ref(0),libraryError=ref('')
+const filtered=computed(()=>items.value.filter(b=>`${b.edit.skill} ${b.edit.skill_description} ${triggerNames[b.edit.config.trigger]}`.toLowerCase().includes(query.value.trim().toLowerCase())))
+function blank():Blueprint{
+  return {id:0,edit:{revision:0,reset:false,binding:'',enabled:false,skill:'',skill_level:1,skill_description:'',config:{
+    trigger:'shot',cooldown:3000,direct:0,aim:0,goal:0,save:0,yellow:0,red:0,
+    contact:{chance:10000,target:'opponent',count:1,exclude_keeper:false,injury:0,exit:0,down:0,loss:0,duration:180},
+    effects:[],rebound:{chance:0,cooldown:0,miss:false,save:false,block:false}
+  }}}
+}
+let listing=0
+async function loadLibrary(){
+  const seq=++listing
+  loadingLibrary.value=true;libraryError.value=''
+  try{const list=await request<Blueprint[]>('/skill-library');if(seq===listing)items.value=list}
+  catch(e){if(seq===listing)libraryError.value=(e as Error).message}
+  finally{if(seq===listing)loadingLibrary.value=false}
+}
+function switchPage(isLibrary:boolean,create=false){
+  if(!confirmLeave())return
+  showConflicts.value=false;showcase.value=false;notice.value='';query.value='';selected.value=undefined;current.value=undefined
+  library.value=isLibrary
+  if(isLibrary){void loadLibrary();if(create)openDraft(blank(),true)}
+}
+function openDraft(b:Blueprint, checked=false){
+  if(!checked&&!confirmLeave())return
+  notice.value='';current.value=b;autoTrigger.value=!b.id;studioKey.value++
+  const row=cloneRow({id:b.id,edit:b.edit,skill:b.edit.skill,name:'技能库',source:'',builtin:false,enabled:false,custom:true})
+  original.value=JSON.stringify(row);selected.value=row;syncFlags(row.edit.config)
+}
+function generated(trigger:string){
+  if(!config.value||trigger===config.value.trigger)return
+  config.value.trigger=trigger;changeTrigger()
+}
+async function saveDraft(row:SkillRow){
+  const editor=studio.value
+  if(!editor||editor.busy||!current.value)return
+  // A failed studio status request must never erase a stored animation.
+  const plan=editor.plan??current.value.plan
+  if(plan&&plan.trigger!==row.edit.config.trigger){notice.value='动画和触发动作不同。请按新动作重新生成，或改回原触发动作。';return}
+  busy.value=true;notice.value=''
+  try{
+    const saved=await request<Blueprint>('/skill-library','POST',{id:row.id,edit:row.edit,...(plan?{plan,prompt:editor.plan?editor.direction:current.value.prompt}:{} )})
+    current.value=saved;autoTrigger.value=false
+    selected.value=cloneRow({...row,id:saved.id,skill:saved.edit.skill,edit:saved.edit})
+    original.value=JSON.stringify(selected.value)
+    editor.acceptSaved(saved.plan)
+    query.value='';items.value=[saved,...items.value.filter(x=>x.id!==saved.id)]
+    notice.value=`「${saved.edit.skill}」已保存到技能库。可在球员信息中选择；不会自动启用，也不改动已绑定球员。`
+    if(loadingLibrary.value)void loadLibrary()
+  }catch(e){notice.value=(e as Error).message}
+  finally{busy.value=false}
+}
 const conflicts=ref<InstanceType<typeof SkillConflicts>>()
 const showConflicts=ref(false)
 function confirmLeave(){
   if(conflicts.value)return conflicts.value.confirmLeave()
-  return !busy.value&&(!selected.value||JSON.stringify(selected.value)===original.value||window.confirm('放弃未保存的技能调整？'))
+  if(busy.value||studio.value?.busy)return false
+  const changed=!!selected.value&&JSON.stringify(selected.value)!==original.value
+  return (!changed&&!studio.value?.dirty)||window.confirm('放弃未保存的技能调整？')
 }
 function toggleRules(){
   if(!confirmLeave())return
-  selected.value=undefined
+  selected.value=undefined;library.value=false;current.value=undefined;query.value=''
   showConflicts.value=!showConflicts.value
 }
 defineExpose({confirmLeave})
@@ -202,6 +260,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
       if(error){notice.value=error;return}
     }
   }
+  if(library.value){if(mode==='save')await saveDraft(row);return}
   if(mode==='reset'&&!window.confirm(editableProfile.value?'清除配置并恢复原始技能资料？新比赛将不再启用此技能。':'恢复此版本的默认实战参数？'))return
   if(mode==='toggle'&&!window.confirm(`保存当前配置并${row.enabled?'停用':'启用'}「${row.edit.skill}」？仅影响新比赛。`))return
   if(mode==='save'&&row.enabled&&!rebound.value&&(editableProfile.value||transfer.value||row.edit.config.play&&['pass','intercept','mark','dribble'].includes(row.edit.config.trigger))&&!window.confirm(`保存${showcaseName.value}的发动条件与技能效果？仅影响新开赛的比赛。`))return
@@ -232,12 +291,27 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
 </script>
 <template>
   <main class="skills">
-    <header><h1>技能管理</h1><button data-conflicts @click="toggleRules">{{showConflicts?'返回球员技能':'冲突规则'}}</button></header>
+    <header>
+      <h1>技能管理</h1>
+      <button type="button" data-create-skill v-if="can('skills.edit')" @click="switchPage(true,true)">＋ 新建技能</button>
+      <button type="button" data-library :aria-pressed="library&&!showConflicts" @click="switchPage(true)">技能库</button>
+      <button type="button" data-players :aria-pressed="!library&&!showConflicts" @click="switchPage(false)">球员技能</button>
+      <button data-conflicts @click="toggleRules">{{showConflicts?'返回球员技能':'冲突规则'}}</button>
+    </header>
     <SkillConflicts v-if="showConflicts" ref="conflicts" />
     <template v-else>
-    <div class="toolbar"><input v-model="query" type="search" placeholder="搜索球员、技能或版本号" aria-label="搜索技能"/><label><input v-model="onlyLive" type="checkbox"/>仅看已接入</label>共 {{ matches.length }} 个版本</div>
-    <div class="layout">
-      <section class="list" aria-label="技能清单">
+    <div v-if="library" class="toolbar"><input v-model="query" type="search" placeholder="搜索名称、动作或描述" aria-label="搜索技能库"/>共 {{filtered.length}} 个技能 · 选用时复制为独立草稿</div>
+    <div v-else class="toolbar"><input v-model="query" type="search" placeholder="搜索球员、技能或版本号" aria-label="搜索技能"/><label><input v-model="onlyLive" type="checkbox"/>仅看已接入</label>共 {{ matches.length }} 个版本</div>
+    <div class="layout" :class="{library}">
+      <section v-if="library" class="list" aria-label="技能库">
+        <p v-if="loadingLibrary">载入技能库…</p>
+        <p v-else-if="libraryError">{{libraryError}} <button @click="loadLibrary">重试</button></p>
+        <p v-else-if="!filtered.length">暂无匹配的技能</p>
+        <button v-for="b in filtered" :key="b.id" type="button" data-draft :class="{current:current?.id===b.id}" @click="openDraft(b)">
+          <b>{{b.edit.skill}}</b><small>{{triggerNames[b.edit.config.trigger]}} · +{{b.edit.skill_level}} · {{b.plan?'有动画':'待补动画'}}</small>
+        </button>
+      </section>
+      <section v-else class="list" aria-label="技能清单">
         <button v-for="r in matches" :key="r.id" data-edit :class="{current:selected?.id===r.id}" @click="choose(r)">
           <b>{{ r.skill }}</b> · {{ r.name }}<small>#{{ r.id }}　{{ r.locked?'只读':!r.enabled?r.custom?'草稿':'仅资料':r.custom?'实战已启用':'实战默认' }}</small>
         </button>
@@ -246,13 +320,22 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
       <section class="detail">
         <p v-if="notice" role="status">{{ notice }}</p>
         <template v-if="selected && config">
-          <h2>{{ selected.edit.skill || selected.skill }} · {{ selected.name }} <small>#{{ selected.id }}</small></h2>
-          <p>图鉴原文：{{ selected.source }}</p>
+          <template v-if="library && current">
+            <h2>{{current.id?current.edit.skill:'新建技能'}}</h2>
+            <p>① 输入描述，生成并预览动画。② 在下方填写技能信息。也可以先保存资料，稍后补动画。</p>
+            <div class="draft-studio" :inert="busy">
+              <SkillStudio :key="studioKey" ref="studio" library :id="current.id" :initial="current.plan" :initial-prompt="current.prompt" :auto-trigger="autoTrigger" :name="selected.edit.skill" :trigger="config.trigger" @trigger="generated"/>
+            </div>
+          </template>
+          <template v-else>
+            <h2>{{ selected.edit.skill || selected.skill }} · {{ selected.name }} <small>#{{ selected.id }}</small></h2>
+            <p>图鉴原文：{{ selected.source }}</p>
+          </template>
           <p v-if="selected.locked">版本绑定不匹配，仅展示资料，未启用实战。</p>
           <form v-else ref="form" novalidate @input="notice=''" @submit.prevent="submit('save')">
-            <p v-if="editableProfile">{{selected.enabled?'实战已启用，停用后保留配置。':'未启用实战。保存草稿会更新展示资料，不会自动加成。'}}</p>
-            <fieldset :disabled="busy || !can('skills.edit')"><legend>版本技能</legend>
-              <label>技能名称<input data-skill-name v-model.trim="selected.edit.skill" maxlength="64" required/></label>
+            <p v-if="editableProfile&&!library">{{selected.enabled?'实战已启用，停用后保留配置。':'未启用实战。保存草稿会更新展示资料，不会自动加成。'}}</p>
+            <fieldset :disabled="busy || !can('skills.edit')"><legend>{{library?'技能信息':'版本技能'}}</legend>
+              <label>技能名称<input data-skill-name :readonly="library&&!!current?.id" v-model.trim="selected.edit.skill" maxlength="64" required/></label>
               <template v-if="editableProfile">
                 <label>同版本卡门槛 +<input data-skill-level v-model.number="selected.edit.skill_level" type="number" min="1" max="9" required/></label>
                 <label>技能描述<textarea data-skill-description v-model="selected.edit.skill_description" rows="3" cols="36"/></label>
@@ -260,7 +343,7 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
             </fieldset>
             <p data-description><b>当前实战描述：</b>{{ description }}</p>
             <fieldset :disabled="busy || !can('skills.edit')"><legend>实战参数 · 减免后最低 {{ minimumMinutes }} 分钟</legend>
-              <label>触发动作<select data-trigger v-model="config.trigger" :disabled="!!rebound||!!transfer" @change="changeTrigger"><option v-for="(name,k) in actions" :key="k" :value="k">{{ name }}</option></select></label>
+              <label>触发动作<select data-trigger v-model="config.trigger" :disabled="!!rebound||!!transfer||!!studio?.busy" @change="autoTrigger=false;changeTrigger()"><option v-for="(name,k) in actions" :key="k" :value="k">{{ name }}</option></select></label>
               <label>冷却（分钟）<input data-cd type="number" :min="minimumMinutes" max="90" required :value="config.cooldown/60" @input="config.cooldown=($event.target as HTMLInputElement).valueAsNumber*60"/></label>
               <label v-if="editableProfile">发动概率 %<input data-chance type="number" min="0" max="100" step="0.01" required :value="config.contact.chance/100" @input="config.contact.chance=bp($event)"/></label>
               <template v-if="bonusFields.length">
@@ -353,7 +436,11 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
               <button type="button" @click="config.effects.splice(i,1)">移除效果</button>
             </fieldset>
             <button type="button" :disabled="busy||config.effects.length>=20" v-if="can('skills.edit')" @click="config.effects.push({scope:'self',kind:'stat',stat:0,percent:5,seconds:300,exclude_keeper:false})">＋ 添加效果</button>
-            <div class="toolbar">
+            <div v-if="library" class="toolbar">
+              <button type="submit" data-save-skill v-if="can('skills.edit')" :disabled="busy||studio?.busy">保存到技能库</button>
+              <small>保存为草稿。绑定球员后，在「球员技能」启用规则并审核动画。</small>
+            </div>
+            <div v-else class="toolbar">
               <button v-if="can('skills.edit')" type="submit" :disabled="busy">{{selected.enabled?'保存配置':'保存草稿'}}</button>
               <button type="button" :disabled="busy" @click="submit('trial')">试用 100 场</button>
               <button v-if="editableProfile && can('skills.edit')" type="button" :disabled="busy" @click="submit('toggle')">{{selected.enabled?'停用实战':'启用实战'}}</button>
@@ -363,14 +450,14 @@ async function submit(mode:'save'|'reset'|'trial'|'toggle'){
             <SkillShowcase v-if="showcase" :skill-id="selected.id" :name="showcaseName" :config="config" :description="description" @close="showcase=false" />
           </form>
         </template>
-        <p v-else>选择左侧版本，查看原始资料及实战参数。</p>
+        <p v-else>{{library?'选择左侧技能查看动画和资料，或点击「新建技能」。':'选择左侧版本，查看原始资料及实战参数。'}}</p>
       </section>
     </div>
     </template>
   </main>
 </template>
 <style scoped>
-header{display:flex;gap:20px;align-items:baseline}
+header{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.skills header button[aria-pressed=true]{color:#11634a;border-color:#53a486;background:#e6f6ef}.skills [data-create-skill]{background:#146748;color:#fff}.draft-studio{background:#0d2423;border-radius:12px;padding:4px 16px;min-width:0}.library .list button{overflow-wrap:anywhere}.library .detail{min-width:0}.library .detail input[readonly]{background:#f1f5f4;color:#66776e}@media(min-width:901px){.layout.library{grid-template-columns:minmax(176px,20%) minmax(0,1fr)}}
 .skills{padding:24px;overflow:auto;font-size:16px;min-height:0}.skills h1{font-size:26px;margin:0 0 16px}.skills h2{font-size:20px}.layout{display:grid;grid-template-columns:minmax(260px,32%) 1fr;gap:18px}.toolbar,fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0}section,fieldset{background:white;border:1px solid #d8e4df;border-radius:10px;padding:16px;min-width:0}.list{overflow:auto;max-height:65vh;padding:6px;position:sticky;top:0}.skills :is(input:not([type=checkbox]),button,select){font:inherit;min-height:40px;padding:6px 10px;background:white;border:1px solid #bdd0c9;border-radius:6px}.skills button{cursor:pointer}.skills button:disabled{opacity:.55}.list button{display:block;width:100%;text-align:left;border:0;padding:14px}.list button:hover,.list .current,[role=status]{background:#e6f6ef;color:#11634a}.skills button[type=submit]{background:#146748;color:white}.skills small{font-size:14px;color:#60736c}.list small{display:block;margin-top:5px}.skills label{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.skills input[type=number]{width:94px}.skills p{line-height:1.6}.skills legend{color:#146748;font-weight:bold}.skills .toggle{display:inline-flex;margin:0 16px 0 0;padding:4px 0}.skills [data-description]{padding:10px 14px;background:#e9f5f0;border:1px solid #c7e0d5;border-radius:8px;color:#173f33}@media(max-width:900px){.layout{grid-template-columns:1fr}.list{max-height:230px;position:static}}
 .detail [role=status]{position:sticky;top:0;z-index:2;padding:10px 14px;border-radius:6px;overflow-wrap:anywhere}
 .detail:has([role=status]) form :is(input,textarea,select):invalid{border-color:#bc392d;background:#fff3ef}

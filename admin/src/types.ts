@@ -1,6 +1,8 @@
 export interface PositionOption { group: string; name: string; code: string }
 export interface PortraitPair { id: string; original: string; card: string }
+export interface SkillChoice {source:'new'|'library'|'player';id:number;revision:number;binding:string}
 export interface PlayerFields {
+  skill_choice?: SkillChoice
   name: string
   quality: number
   positions: string[]

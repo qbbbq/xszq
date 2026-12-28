@@ -33,6 +33,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown, o
   let data: { error?: string } & T
   try { data = await response.json() } catch { throw new Error('服务响应异常，请稍后重试') }
   if (!response.ok) {
+    if (response.status===409 && path.startsWith('/players') && body && typeof body==='object' && 'skill_choice' in body) throw Object.assign(new Error('技能同名、来源已更新或球员编号冲突。未保存，请重新打开并选择技能。'),{status:409})
     if (response.status === 409 && path === '/players' && method === 'POST') throw new Error('版本编号或同一球员的版本代码已被占用')
     throw Object.assign(new Error(data.error || '请求失败，请稍后重试'), { status: response.status })
   }

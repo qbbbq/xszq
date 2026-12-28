@@ -27,6 +27,8 @@ type studioEdit struct {
 	Plan     game.AnimationPlan `json:"plan" optional:"true"`
 }
 type studioPrompt struct {
+	Name     string                  `json:"name,omitempty" optional:"true"`
+	Trigger  string                  `json:"trigger,omitempty" optional:"true"`
 	Outcomes *game.AnimationOutcomes `json:"outcomes,omitempty" optional:"true"`
 	Prompt   string                  `json:"prompt"`
 	Mode     string                  `json:"mode"`
@@ -75,12 +77,7 @@ func registerStudio(g *gin.RouterGroup, s *game.Service) {
 		c.JSON(200, b)
 	})
 	slots := make(chan struct{}, 2)
-	g.POST(base+"/generate", func(c *gin.Context) {
-		id, err := adminID(c.Param("id"))
-		if err != nil {
-			adminFail(c, game.ErrInvalid)
-			return
-		}
+	generate := func(c *gin.Context) {
 		var in studioPrompt
 		if !strictDecode(c, &in, adminFail, "描述过长") {
 			return
@@ -90,58 +87,128 @@ func registerStudio(g *gin.RouterGroup, s *game.Service) {
 			directoryError(c, "请输入 1 至 800 字的动画描述")
 			return
 		}
-		skill, err := s.AnimationSkill(id)
-		if err != nil {
-			adminFail(c, err)
-			return
+		plan := game.AnimationPlan{Version: 1, SkillID: 1, Trigger: in.Trigger, Name: strings.TrimSpace(in.Name), Scenes: in.Scenes, Outcomes: in.Outcomes}
+		if c.Param("id") != "" {
+			id, err := adminID(c.Param("id"))
+			if err != nil || in.Name != "" || in.Trigger != "" {
+				adminFail(c, game.ErrInvalid)
+				return
+			}
+			skill, err := s.AnimationSkill(id)
+			if err != nil {
+				adminFail(c, err)
+				return
+			}
+			plan.SkillID = id
+			plan.Trigger = skill.Edit.Config.Trigger
+			plan.Name = skill.Edit.Skill
+		} else {
+			if plan.Name == "" {
+				plan.Name = "新技能"
+			}
+			if plan.Trigger == "" || plan.Trigger == "auto" {
+				plan.Trigger = inferTrigger(in.Prompt, "shot")
+			}
+			switch plan.Trigger {
+			case "shot", "intercept", "mark", "dribble", "pass", "save":
+			default:
+				adminFail(c, game.ErrInvalid)
+				return
+			}
+			if utf8.RuneCountInString(plan.Name) > 64 {
+				adminFail(c, game.ErrInvalid)
+				return
+			}
 		}
-		plan := game.AnimationPlan{Version: 1, SkillID: id, Trigger: skill.Edit.Config.Trigger, Name: skill.Edit.Skill, Scenes: in.Scenes, Outcomes: in.Outcomes}
 		if (len(in.Scenes) > 0 && !plan.Valid()) || (len(in.Scenes) == 0 && in.Outcomes != nil) {
 			directoryError(c, "当前分镜不符合时长或动作限制")
 			return
 		}
-		switch in.Mode {
-		case "local":
-			plan.Scenes = localScenes(in)
-			if len(in.Scenes) == 0 && strings.Contains(in.Prompt, "罗花圈") {
-				plan.Outcomes = &game.AnimationOutcomes{
-					Down:   game.AnimationEnding{MS: 2400, Color: "#FFCC70", Power: 3},
-					Injury: game.AnimationEnding{MS: 4100, Color: "#FF985C", Power: 3},
-					Exit:   game.AnimationEnding{MS: 6100, Color: "#F6D3AB", Power: 3},
+		shape, transform := ballRequest(in.Prompt)
+		if transform && plan.Trigger != "shot" {
+			directoryError(c, "足球变形需要射门动作。请在新建技能中选择射门，或先调整当前技能的触发动作。")
+			return
+		}
+		native := false
+		// Deterministic built-in geometry can be generated without a paid model or
+		// a named skill. Do not show this path as a model response in the editor.
+		if in.Mode == "local" || in.Mode == "ai" {
+			hasForm := false
+			for _, s := range in.Scenes {
+				hasForm = hasForm || s.Kind == "morph"
+			}
+			if (shape != "" && (in.Mode == "local" || len(in.Scenes) == 0 && !mentions(in.Prompt, "台词", "字幕", "先出现", "先播放", "然后", "喊出", "说出", "雨滴", "翅膀", "带着"))) || (in.Mode == "local" && hasForm && !transform) {
+				plan.Scenes = morphScenes(in, shape)
+				native = true
+			} else if in.Mode == "local" && transform {
+				directoryError(c, "本地还不会画这个物体，请切到 AI 对话生成组合图形，原分镜未变。")
+				return
+			}
+		}
+		if !native {
+			switch in.Mode {
+			case "local":
+				if len(in.Scenes) == 0 && !nativeLocal(in.Prompt) {
+					directoryError(c, "本地未识别出可绘制的动作，请补充主体或使用 AI 组合图形。未生成通用镜头。")
+					return
+				}
+				plan.Scenes = localScenes(in)
+				if len(in.Scenes) == 0 && strings.Contains(in.Prompt, "罗花圈") {
+					plan.Outcomes = &game.AnimationOutcomes{
+						Down:   game.AnimationEnding{MS: 2400, Color: "#FFCC70", Power: 3},
+						Injury: game.AnimationEnding{MS: 4100, Color: "#FF985C", Power: 3},
+						Exit:   game.AnimationEnding{MS: 6100, Color: "#F6D3AB", Power: 3},
+					}
+				}
+			case "ai":
+				cfg := studioSettings()
+				if cfg.endpoint == "" {
+					c.AbortWithStatusJSON(503, gin.H{"error": "尚未配置对话模型，请使用本地样例"})
+					return
+				}
+				select {
+				case slots <- struct{}{}:
+					defer func() { <-slots }()
+				default:
+					c.AbortWithStatusJSON(429, gin.H{"error": "生成任务繁忙，请稍后重试"})
+					return
+				}
+				storyboard, err := studioModel(c.Request.Context(), cfg, plan, in.Prompt)
+				if err != nil {
+					msg := badModel
+					errors.As(err, &msg)
+					c.AbortWithStatusJSON(502, gin.H{"error": string(msg) + "；原分镜未变"})
+					return
+				}
+				plan.Scenes, plan.Outcomes = storyboard.Scenes, storyboard.Outcomes
+			default:
+				adminFail(c, game.ErrInvalid)
+				return
+			}
+		}
+		if transform {
+			found := false
+			for _, f := range plan.Scenes {
+				if f.Kind == "morph" && f.Form != nil && (f.Form.Shape == shape || shape == "" && f.Form.Shape == "custom") {
+					found = true
 				}
 			}
-		case "ai":
-			cfg := studioSettings()
-			if cfg.endpoint == "" {
-				c.AbortWithStatusJSON(503, gin.H{"error": "尚未配置对话模型，请使用本地样例"})
+			if !found {
+				directoryError(c, "没有生成描述中的变形物体，已保留原分镜。请补充物体的外形或颜色。")
 				return
 			}
-			select {
-			case slots <- struct{}{}:
-				defer func() { <-slots }()
-			default:
-				c.AbortWithStatusJSON(429, gin.H{"error": "生成任务繁忙，请稍后重试"})
-				return
-			}
-			storyboard, err := studioModel(c.Request.Context(), cfg, plan, in.Prompt)
-			if err != nil {
-				msg := badModel
-				errors.As(err, &msg)
-				c.AbortWithStatusJSON(502, gin.H{"error": string(msg) + "；原分镜未变"})
-				return
-			}
-			plan.Scenes, plan.Outcomes = storyboard.Scenes, storyboard.Outcomes
-		default:
-			adminFail(c, game.ErrInvalid)
+		}
+		if missing := missingVisual(in.Prompt, plan); missing != "" {
+			directoryError(c, "分镜缺少「"+missing+"」效果，已保留原稿，请调整描述后重试。")
 			return
 		}
 		if plan.HasSweep() {
 			if plan.Trigger != "intercept" {
-				directoryError(c, "横扫仅用于防守拦截。请先保存拦截类型，或使用独立预览。")
+				directoryError(c, "横扫仅用于防守拦截。请将触发动作设为拦截，或在技能管理中新建技能。")
 				return
 			}
 			if plan.Outcomes == nil {
-				plan.Outcomes = sweepSample(id).Outcomes
+				plan.Outcomes = sweepSample(plan.SkillID).Outcomes
 			}
 			if !plan.Valid() {
 				directoryError(c, "请核对分镜时长。横扫限一次，不能与罗花圈混用。")
@@ -152,28 +219,20 @@ func registerStudio(g *gin.RouterGroup, s *game.Service) {
 			directoryError(c, "分镜越界或总时长超过 10 秒，未替换当前版本")
 			return
 		}
+		if native {
+			c.JSON(200, struct {
+				game.AnimationPlan
+				Renderer string `json:"renderer"`
+			}{plan, "native"})
+			return
+		}
 		c.JSON(200, plan)
-	})
+	}
+	g.POST(base+"/generate", generate)
+	g.POST("/skill-library/animation/generate", generate)
 }
 
-// Explicit offline storyboard presets, never presented as model results.
-// Viewing the sample never selects a player for release. Saving still
-// requires the actual version's current name and trigger to match.
-func sweepSample(id uint64) game.AnimationPlan {
-	return game.AnimationPlan{Version: 1, SkillID: id, Name: "横扫", Trigger: "intercept",
-		Scenes: []game.AnimationScene{
-			{Kind: "approach", MS: 620, Power: 3, Color: "#62E8FF"},
-			{Kind: "sweep", MS: 1800, Power: 5, Color: "#62E8FF"},
-			{Kind: "return", MS: 420, Power: 3, Color: "#62E8FF"},
-		},
-		// The shared schema requires three styles. Exit is unused by sweep.
-		Outcomes: &game.AnimationOutcomes{
-			Down:   game.AnimationEnding{MS: 1200, Power: 4, Color: "#FFCE54"},
-			Injury: game.AnimationEnding{MS: 2100, Power: 5, Color: "#FF985C"},
-			Exit:   game.AnimationEnding{MS: 6100, Power: 3, Color: "#F6D3AB"},
-		},
-	}
-}
+func sweepSample(id uint64) game.AnimationPlan { return game.SweepPlan(id) }
 
 func localScenes(in studioPrompt) []game.AnimationScene {
 	p := in.Prompt

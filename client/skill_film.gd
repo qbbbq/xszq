@@ -14,6 +14,8 @@ const TAIL_LABEL:={"exit":"伤退","injury":"受伤","down":"倒地"}
 const SPOTS:=[Vector2(145,360),Vector2(260,282),Vector2(311,482),Vector2(450,229),Vector2(408,458),Vector2(552,555),Vector2(515,344),
 	Vector2(1132,360),Vector2(786,348),Vector2(985,486),Vector2(938,279),Vector2(782,197),Vector2(846,542),Vector2(770,456)]
 const Sweep=preload("res://skill_sweep.gd")
+const Morph=preload("res://skill_ball_form.gd")
+var morph:Morph
 var sweep:Sweep
 var plan:Dictionary={}
 var caster:=8
@@ -51,6 +53,7 @@ func start(data:Dictionary,actor:int,other:int,result:String="",players:Array=[]
 	var use_sweep:bool=data.scenes.any(func(part):return part.kind=="sweep")
 	if use_sweep and (actor/7==other/7 or result=="exit"):return false
 	sweep=null
+	morph=null
 	if use_sweep:
 		sweep=Sweep.new();sweep.setup(data,actor,other,players)
 	plan=data
@@ -71,7 +74,10 @@ func start(data:Dictionary,actor:int,other:int,result:String="",players:Array=[]
 			impact_at=offset+part.ms*0.16
 			flight_ms=part.ms*0.8
 		if part.kind=="impact":impact_at=minf(impact_at,offset+part.ms*0.24)
+		if part.kind=="morph":
+			morph=Morph.new();morph.setup(part,offset,caster,players)
 		offset+=part.ms
+	if morph!=null:impact_at=morph.kick;flight_ms=morph.flight
 	seek(0)
 	return true
 
@@ -157,9 +163,13 @@ func draw_action(s:Dictionary,t:float,color:Color):
 	var zoom:=lerpf(1,Camera.ZOOM+0.32,close)
 	var shake:Vector2=Vector2(sin(t*94),cos(t*76))*s.power*2.4*sin(PI*phase) if s.kind=="impact" else Vector2.ZERO
 	var cam:=Transform2D(0,Vector2.ONE*zoom,0,Vector2(640,354)-Vector2(640,354)*zoom+shake+Camera.FULL.origin*(1-close))
+	if morph!=null:cam=morph.camera(close);zoom=cam.x.x
 	var f:={"camera":cam,"unit":zoom/Camera.ZOOM,"poses":[],"second":t,"trail":Vector2.ZERO}
 	var order:=range(14)
 	for i in order:f.poses.append(pose(i,cam,f.unit,approach,leave))
+	if morph!=null:
+		morph.place(f.poses[caster],true,cam,approach,cursor)
+		morph.place(f.poses[target],false,cam,approach,cursor)
 	order.sort_custom(func(a,b):return f.poses[a].point.y<f.poses[b].point.y)
 	draw_rect(Rect2(0,0,1280,720),Color("09162b"))
 	if in_tail():order.erase(target)
@@ -199,9 +209,14 @@ func draw_action(s:Dictionary,t:float,color:Color):
 			f.ball=(a+foot).lerp(b-foot,fly)
 			arc=sin(PI*fly)*36*zoom
 			f.trail=foot*3*sin(PI*fly)
+	if morph!=null:
+		var u:=morph.travel(cursor)
+		f.ball=(a+foot).lerp(b-foot,u);f.trail=foot*2*sin(PI*u)
+		arc=sin(PI*u)*float(morph.form.arc)+morph.growth(cursor)*float(morph.form.size)*0.68
 	f.ball_center=f.ball-Vector2(0,5*zoom+arc)
 	if s.kind=="fire":Effects.fire(self,f.ball_center,direction,phase,color,int(s.power))
-	Art.ball(self,f)
+	if s.kind=="morph":morph.paint(self,f,cursor,color,int(s.power))
+	else:Art.ball(self,f)
 
 func draw_labels(s:Dictionary,style:Dictionary,color:Color,t:float):
 	var caption:String=style.text.strip_edges()
@@ -217,7 +232,7 @@ func draw_labels(s:Dictionary,style:Dictionary,color:Color,t:float):
 		draw_string(title_font,Vector2(0,607),caption,HORIZONTAL_ALIGNMENT_CENTER,1280,30,Color.WHITE)
 	if not live:
 		draw_rect(Rect2(0,646,1280,74),Color("08162cf8"))
-		var line:="%02d  /  %02d      ·      %s"%[scene_index+1,plan.scenes.size(),{"approach":"接近","focus":"特写","wreath":"花圈过场","wolf":"狼影","lightning":"雷电","impact":"命中","aura":"气场","shockwave":"冲击波","wind":"旋风","sweep":"横扫刀光","fire":"火焰","return":"回场"}[s.kind]]
+		var line:="%02d  /  %02d      ·      %s"%[scene_index+1,plan.scenes.size(),{"approach":"接近","focus":"特写","wreath":"花圈过场","wolf":"狼影","lightning":"雷电","impact":"命中","aura":"气场","shockwave":"冲击波","wind":"旋风","morph":"足球变形","sweep":"横扫刀光","fire":"火焰","return":"回场"}[s.kind]]
 		if in_tail():line="结果    ·    "+TAIL_LABEL[outcome]+"    /    强度 %d"%style.power
 		draw_string(title_font,Vector2(44,692),line,HORIZONTAL_ALIGNMENT_LEFT,550,22,accent)
 		# Keep the clock on a fixed glyph grid. No per-frame text shaping /

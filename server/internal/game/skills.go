@@ -535,7 +535,7 @@ func prepareCatalogSkill(tx *gorm.DB, v gameVersion, fields *PlayerFields) error
 	if row.Custom && !row.Builtin {
 		level = &row.Edit.SkillLevel
 	}
-	if fields.Skill != row.Skill || !equalNullableLevel(fields.SkillLevel, level) {
+	if fields.SkillChoice != nil || fields.Skill != row.Skill || !equalNullableLevel(fields.SkillLevel, level) {
 		if row.Enabled || row.Locked {
 			return ErrProtected
 		}

@@ -38,6 +38,20 @@ function resetPortrait() {
   form.value.portrait_default = original.value?.portrait_default ?? true
   delete form.value.portrait_change
 }
+import PlayerSkillPicker from './PlayerSkillPicker.vue'
+import type {SkillChoice} from '../types'
+const picker=ref<InstanceType<typeof PlayerSkillPicker>>()
+function pickedSkill(value?:SkillChoice,level?:number,description?:string){
+  delete form.value.skill_choice
+  if(value)form.value.skill_choice=value
+  if(!value&&level===undefined&&original.value?.skill&&form.value.skill.trim()===original.value.skill){
+    form.value.skill_level=original.value.skill_level;form.value.skill_description=original.value.skill_description;return
+  }
+  if(level)form.value.skill_level=level
+  else if(!form.value.skill.trim())form.value.skill_level=null
+  else if(form.value.skill_level==null)form.value.skill_level=1
+  if(description!==undefined)form.value.skill_description=description
+}
 const skillLocked = computed(() => original.value?.skill_status === 'implemented')
 const hasSkill = computed(() => !!form.value.skill.trim())
 const lockedHint = '技能已绑定实战规则。请在「技能管理」按版本调整，内置技能的强化门槛固定。'
@@ -122,8 +136,14 @@ async function save() {
   if (error.value) return
   const current = epoch
   const id = props.playerId
+  const selection=picker.value?.selection()
   saving.value = true
   try {
+    const choice=await selection
+    // Do not reuse a selection from an editor that was closed while fetching options.
+    if(current!==epoch)return
+    if(choice)form.value.skill_choice=choice
+    else delete form.value.skill_choice
     if (id === null) await createPlayer(form.value)
     else {
       const payload = toUpdatePayload(form.value)
@@ -237,7 +257,7 @@ async function save() {
         <AttributeInputs v-if="loaded" v-model="form.base_attributes" prefix="player" />
         <h3 class="form-section-title">技能资料</h3>
         <div class="form-grid">
-          <el-form-item label="技能名称" for="player-skill"><el-input id="player-skill" v-model="form.skill" :disabled="skillLocked" :maxlength="64" placeholder="留空表示无技能" clearable /></el-form-item>
+          <el-form-item label="技能名称" for="player-skill"><PlayerSkillPicker v-if="loaded" ref="picker" v-model="form.skill" :original="original?.skill??''" :disabled="skillLocked||saving" :player-id="form.id" @choice="pickedSkill"/></el-form-item>
           <el-form-item label="技能激活强化等级" for="player-skill-level" :required="hasSkill"><el-input-number id="player-skill-level" v-model="form.skill_level" :disabled="skillLocked || !hasSkill" :placeholder="hasSkill ? '请输入 1～9' : '无门槛'" :min="1" :max="9" :precision="0" controls-position="right" /></el-form-item>
         </div>
         <p class="field-hint">{{ skillLocked ? lockedHint : hasSkill ? '保存后可在「技能管理」按版本配置、试用并启用实战。此处更换技能或门槛会清除原配置。' : '无技能时不设置强化门槛。' }}</p>

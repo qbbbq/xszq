@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import ElementPlus, { ElSelect } from 'element-plus'
 import PlayerEditor from './PlayerEditor.vue'
-import { createPlayer, getPlayer, updatePlayer } from '../api'
+import { request, createPlayer, getPlayer, updatePlayer } from '../api'
 import { testPlayer, testPositions } from '../test-fixtures'
 
-vi.mock('../api', () => ({ getPlayer: vi.fn(), createPlayer: vi.fn(), updatePlayer: vi.fn() }))
+vi.mock('../api', () => ({ request:vi.fn().mockResolvedValue([]), getPlayer: vi.fn(), createPlayer: vi.fn(), updatePlayer: vi.fn() }))
 const open = () => mount(PlayerEditor, { props: { modelValue: true, playerId: 9001, positions: testPositions }, global: { plugins: [ElementPlus] }, attachTo: document.body })
 const view = () => new DOMWrapper(document.body)
 beforeEach(() => { vi.mocked(getPlayer).mockResolvedValue(testPlayer()); vi.mocked(updatePlayer).mockReset() })
@@ -122,6 +122,21 @@ describe('球员编辑弹窗', () => {
     open(); await flushPromises()
     expect(view().get('[data-test="save-player"]').attributes('disabled')).toBeDefined()
   })
+  it('只填新技能名保存时带上新增意图，不沿用旧技能描述',async()=>{
+    open();await flushPromises();await view().get('#player-skill').setValue('新技能甲');await flushPromises()
+    expect(view().text()).toContain('同步新建技能草稿')
+    await view().get('[data-test="save-player"]').trigger('click');await flushPromises()
+    expect(updatePlayer).toHaveBeenCalledWith(9001,expect.objectContaining({skill:'新技能甲',skill_level:1,skill_description:'',skill_choice:{source:'new',id:0,binding:'',revision:0}}))
+  })
+  it('技能名称支持间隔搜索、键盘选中，复制门槛和说明',async()=>{
+    const choice={source:'library',id:44,revision:3,binding:''}
+    vi.mocked(request).mockResolvedValueOnce([{choice,skill:'巨型土豆',level:4,description:'射向球门',player:'',trigger:'shot'}])
+    open();await flushPromises();const input=view().get('#player-skill');await input.setValue('巨豆');await flushPromises()
+    expect(view().get('[role=option]').text()).toContain('巨型土豆')
+    await input.trigger('keydown',{key:'ArrowDown'});await input.trigger('keydown',{key:'Enter'})
+    await view().get('[data-test="save-player"]').trigger('click');await flushPromises()
+    expect(updatePlayer).toHaveBeenCalledWith(9001,expect.objectContaining({skill:'巨型土豆',skill_level:4,skill_description:'射向球门',skill_choice:choice}))
+  })
   it('清空技能同步清空并禁用门槛，保留空等级及其他资料', async () => {
     vi.mocked(getPlayer).mockResolvedValueOnce({ ...testPlayer(), level: null, source_id: '原始名称' })
     open(); await flushPromises()
@@ -129,7 +144,9 @@ describe('球员编辑弹窗', () => {
     const threshold = view().get<HTMLInputElement>('#player-skill-level')
     expect(threshold.element.disabled).toBe(true)
     expect(threshold.element.value).toBe('')
-    await view().get('#player-skill').setValue('新技能')
+    await view().get('#player-skill').setValue('新技能');await flushPromises()
+    expect(threshold.element.value).toBe('1')
+    await threshold.setValue('');await threshold.trigger('change');await flushPromises()
     await view().get('[data-test="save-player"]').trigger('click')
     expect(updatePlayer).not.toHaveBeenCalled()
     expect(view().text()).toContain('1～9')

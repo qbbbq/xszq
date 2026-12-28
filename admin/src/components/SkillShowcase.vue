@@ -54,18 +54,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   <div class="showcase-backdrop" data-showcase-dialog role="dialog" aria-modal="true" :aria-label="`技能展示动画：${name}`" @click.self="close">
     <section class="showcase">
       <header>
-        <div><small>{{studio?.preview?'独立样片':'技能展示动画'}}</small><h3>{{studio?.preview?'横扫':name}}</h3></div>
+        <div><small>技能展示动画</small><h3>{{name}}</h3></div>
         <button type="button" data-showcase-close @click="close">关闭</button>
       </header>
       <SkillStudio ref="studio" :id="skillId" :name="name" :trigger="trigger" />
-      <template v-if="!studio?.preview">
       <div class="chips">
         <div v-for="(item, i) in chips" :key="i" class="chip" :class="item.tone" :style="{ '--i': i }">{{ item.text }}</div>
         <div v-if="!chips.length" class="chip neutral">技能发动</div>
       </div>
       <p class="summary" data-showcase-description>{{ summary }}</p>
       <small>{{triggerLabel}} · 冷却 {{config.cooldown / 60}} 分钟 · 动画不改变比赛结算</small>
-      </template>
     </section>
   </div>
 </template>

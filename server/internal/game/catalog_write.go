@@ -139,6 +139,9 @@ func (s *Service) CreateCatalogPlayer(input CreatePlayerInput) (CatalogPlayer, e
 		if err := saveAttributes(tx, p, fields.BaseAttributes, true); err != nil {
 			return err
 		}
+		if err := applySkillChoice(tx, v, p, fields); err != nil {
+			return err
+		}
 		var err error
 		result, err = s.catalogRecord(tx, v)
 		return err
@@ -249,6 +252,9 @@ func (s *Service) UpdateCatalogPlayer(id uint64, input PlayerFields) (CatalogPla
 			write = tx.Omit("Club")
 		}
 		if err := write.Save(&p).Error; err != nil {
+			return err
+		}
+		if err := applySkillChoice(tx, v, p, fields); err != nil {
 			return err
 		}
 		result, err = s.catalogRecord(tx, v)

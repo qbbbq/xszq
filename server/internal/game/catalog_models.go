@@ -26,6 +26,8 @@ func (p gameVersionProfile) profile() playerProfile {
 }
 
 type PlayerFields struct {
+	SkillChoice      *SkillChoice       `json:"skill_choice,omitempty"`
+	SkillOperator    string             `json:"-"`
 	BaseAttributes   *attributes.Values `json:"base_attributes,omitempty"`
 	Name             string             `json:"name"`
 	Quality          int                `json:"quality"`

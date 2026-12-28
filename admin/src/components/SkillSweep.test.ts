@@ -10,32 +10,47 @@ const end={color:'#62E8FF',power:5,text:'',ms:1200}
 const sweep={version:1,skill_id:91,name:'横扫',trigger:'intercept',scenes:['approach','sweep','return'].map((kind,i)=>({...end,kind,ms:[620,1800,420][i]})),outcomes:{down:end,injury:{...end,ms:2100},exit:{...end,ms:6100}}}
 const empty={book:{revision:0,history:[],published:null},ai:true,sweep}
 afterEach(()=>{identity.value=null;vi.useRealTimers();vi.restoreAllMocks();vi.mocked(request).mockReset()})
-it('非拦截技能也能独立预览横扫；返回保留原稿、时间、输入，预览不生成或写入',async()=>{
+it('技能库普通草稿支持三种结尾，无独立横扫按钮且查看不写入',async()=>{
   vi.useFakeTimers({toFake:['setInterval','clearInterval']})
-  const prior={...sweep,name:'原传球',trigger:'pass',scenes:sweep.scenes.map(s=>s.kind==='sweep'?{...s,kind:'fire'}:s),outcomes:undefined}
-  const book={revision:1,history:[{number:1,prompt:'原稿',plan:prior,operator:'测试'}],published:null}
-  const api=vi.mocked(request).mockResolvedValueOnce({...empty,book})
-  const v=mount(SkillStudio,{props:{...props,trigger:'pass',name:prior.name},attachTo:document.body});await flushPromises()
+  const api=vi.mocked(request).mockResolvedValueOnce(empty)
+  const v=mount(SkillStudio,{props:{...props,library:true,initial:sweep as any},attachTo:document.body});await flushPromises()
   const w=v.get('iframe').element.contentWindow as Window & {__skillStudioReady:boolean;__skillStudio:string}
   w.__skillStudioReady=true;vi.advanceTimersByTime(110)
-  await v.get('textarea').setValue('保留这次输入');await v.findAll('.strip button')[1].trigger('click')
-  expect(v.find('[data-sweep-original]').exists()).toBe(false)
-  expect(v.get('[aria-label="分镜画面"]').text()).not.toContain('横扫')
-  await v.get('[data-sweep-preview]').trigger('click')
-  expect(v.find('[data-save],[data-publish],[data-generate],[data-outcome="exit"]').exists()).toBe(false)
+  expect(v.find('[data-sweep-preview],[data-sweep-original],[data-save],[data-publish],[data-outcome="exit"]').exists()).toBe(false)
   for(const [kind,total] of [['injury',4940],['down',4040],['',2840]]){
     await v.get(`[data-outcome="${kind}"]`).trigger('click')
     expect(JSON.parse(w.__skillStudio)).toMatchObject({plan:sweep,outcome:kind,playing:true})
     expect(v.get('[aria-label="定位画面"]').attributes('max')).toBe(String(total))
   }
-  await v.get('[data-sweep-preview]').trigger('click')
-  expect(JSON.parse(w.__skillStudio)).toMatchObject({plan:{name:prior.name},outcome:'',playing:false,seek_ms:1520})
-  expect(v.get('textarea').element.value).toBe('保留这次输入');expect(api).toHaveBeenCalledTimes(1);v.unmount()
+  expect(api).toHaveBeenCalledTimes(1);v.unmount()
 })
-it('一键横扫不用 AI，禁止重复刀光和罗花圈；可改色，续改传入完整结果',async()=>{
+it('新建技能先生成动画后填名称和门槛；换造型、撤销、存入库且不发布',async()=>{
+  const prompt='球员射门时，足球变成一个巨大的土豆射向球门方向。'
+  const shape={shape:'potato',size:110,arc:56,spin:1}
+  const plan={name:'新技能',version:1,skill_id:1,trigger:'shot',scenes:sweep.scenes.map(x=>x.kind==='sweep'?{...x,kind:'morph',form:shape}:x)}
+  const api=vi.mocked(request).mockImplementation(async (path,_m,body):Promise<any>=>{
+    if(path==='/skill-library/animation')return empty
+    if(path.endsWith('/generate'))return {...plan,renderer:'native'}
+    if(path==='/skill-library'&&body)return {...body,id:8,edit:{...(body as any).edit,revision:1},plan:{...plan,skill_id:8,name:'飞薯'}}
+    return []
+  })
+  const v=mount(SkillsPage);await flushPromises();await v.get('[data-create-skill]').trigger('click');await flushPromises()
+  expect(v.find('[data-showcase],[data-sweep-preview],[data-sweep-original]').exists()).toBe(false)
+  await v.get('[aria-label="动画描述"]').setValue(prompt);await v.get('[data-generate]').trigger('click');await flushPromises()
+  expect(api.mock.calls.find(c=>c[0].endsWith('/generate'))?.[2]).toMatchObject({mode:'ai',trigger:'auto',name:'',prompt,scenes:[]})
+  expect(v.text()).toContain('未调用模型');await v.findAll('.strip button')[1].trigger('click')
+  await v.get('[data-form-shape]').setValue('watermelon');await v.get('[data-undo]').trigger('click')
+  await v.get('[data-skill-name]').setValue('飞薯');await v.get('[data-skill-level]').setValue(3)
+  await v.get('form').trigger('submit');await flushPromises()
+  const sent=api.mock.calls.filter(c=>c[1]==='POST'&&!c[0].endsWith('/generate'));expect(sent).toHaveLength(1)
+  expect(sent[0][0]).toBe('/skill-library');expect(sent[0][2]).toMatchObject({edit:{skill:'飞薯',skill_level:3,enabled:false,config:{trigger:'shot'}},plan,prompt})
+  expect((sent[0][2] as any).plan).not.toHaveProperty('renderer')
+  expect(v.get('[data-draft]').text()).toContain('飞薯');expect(v.get('[data-skill-name]').attributes('readonly')).toBeDefined();expect(v.vm.confirmLeave()).toBe(true);v.unmount()
+})
+it('通用生成横扫，禁止重复刀光和罗花圈；可改色，续改传入完整结果',async()=>{
   const api=vi.mocked(request).mockResolvedValueOnce(empty).mockResolvedValueOnce(sweep).mockRejectedValueOnce(Error('模拟超时'))
-  const v=mount(SkillStudio,{props});await flushPromises();await v.get('[data-sweep-original]').trigger('click');await flushPromises()
-  expect(api.mock.calls[1][2]).toMatchObject({mode:'local',scenes:[],prompt:expect.stringContaining('横扫')})
+  const v=mount(SkillStudio,{props});await flushPromises();await v.get('textarea').setValue('刀光横扫全场');await v.get('[data-generate]').trigger('click');await flushPromises()
+  expect(api.mock.calls[1][2]).toMatchObject({mode:'ai',scenes:[],prompt:expect.stringContaining('横扫')})
   expect(v.find('[data-outcome="exit"]').exists()).toBe(false)
   await v.findAll('.strip button')[1].trigger('click');await v.get('[aria-label="分镜颜色"]').setValue('#abcdef')
   await v.get('[data-insert]').trigger('click')
@@ -64,7 +79,7 @@ it('从罗花圈的伤退镜头切换到历史横扫，不带入伤退',async()=
   expect(v.find('[data-outcome="exit"]').exists()).toBe(false)
   expect(v.get('[data-outcome="down"]').attributes('aria-pressed')).toBe('true');v.unmount()
 })
-it('只读用户仅可预览样片且不能应用模板',async()=>{
+it('只读用户仅可查看普通库动画',async()=>{
   identity.value={username:'viewer',permissions:['skills.view'],root:false}
-  vi.mocked(request).mockResolvedValueOnce(empty);const v=mount(SkillStudio,{props});await flushPromises();await v.get('[data-sweep-preview]').trigger('click');expect(v.text()).toContain('独立样片');expect(v.find('[data-save],[data-sweep-original],[data-ending-edit]').exists()).toBe(false);v.unmount()
+  vi.mocked(request).mockResolvedValueOnce(empty);const v=mount(SkillStudio,{props:{...props,library:true,initial:sweep as any}});await flushPromises();expect(v.find('[data-outcome="down"]').exists()).toBe(true);expect(v.find('[data-save],[data-sweep-original],[data-generate],[data-ending-edit]').exists()).toBe(false);v.unmount()
 })

@@ -12,12 +12,57 @@ import (
 )
 
 // Animation data is presentation-only. No scripts, URLs, probabilities or match state.
-type AnimationScene struct {
-	Kind  string `json:"kind"`
-	MS    int    `json:"ms"`
+// Only bounded drawing data crosses the wire, never code, SVG, paths or URLs.
+type BallPart struct {
+	Shape string `json:"shape"`
+	X     int    `json:"x"`
+	Y     int    `json:"y"`
+	W     int    `json:"w"`
+	H     int    `json:"h"`
+	Angle int    `json:"angle"`
 	Color string `json:"color"`
-	Power int    `json:"power"`
-	Text  string `json:"text"`
+}
+type BallForm struct {
+	Shape string     `json:"shape"`
+	Size  int        `json:"size"`
+	Spin  int        `json:"spin"`
+	Arc   int        `json:"arc"`
+	Parts []BallPart `json:"parts,omitempty" optional:"true"`
+}
+
+func (b *BallForm) Valid() bool {
+	if b == nil || b.Size < 30 || b.Size > 116 || b.Spin < -2 || b.Spin > 2 || b.Arc < 0 || b.Arc > 100 {
+		return false
+	}
+	switch b.Shape {
+	case "potato", "watermelon", "star", "meteor":
+		return len(b.Parts) == 0
+	case "custom":
+		if len(b.Parts) < 2 || len(b.Parts) > 16 {
+			return false
+		}
+		for _, p := range b.Parts {
+			switch p.Shape {
+			case "oval", "box", "triangle", "star", "diamond":
+			default:
+				return false
+			}
+			if p.X < -100 || p.X > 100 || p.Y < -100 || p.Y > 100 || p.W < 2 || p.W > 200 || p.H < 2 || p.H > 200 || p.Angle < -180 || p.Angle > 180 || !animationColor.MatchString(p.Color) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+type AnimationScene struct {
+	Form  *BallForm `json:"form,omitempty" optional:"true"`
+	Kind  string    `json:"kind"`
+	MS    int       `json:"ms"`
+	Color string    `json:"color"`
+	Power int       `json:"power"`
+	Text  string    `json:"text"`
 }
 
 // A result adds one presentation-only ending. The match report, not an AI
@@ -86,8 +131,11 @@ func (p AnimationPlan) Valid() bool {
 		return false
 	}
 	total := 0
-	sweep, wreath := false, false
+	sweep, wreath, morph := false, false, false
 	for i, f := range p.Scenes {
+		if f.Kind != "morph" && f.Form != nil {
+			return false
+		}
 		if f.MS < 300 || f.MS > 2500 || f.Power < 1 || f.Power > 5 || !animationColor.MatchString(f.Color) || utf8.RuneCountInString(f.Text) > 24 || strings.IndexFunc(f.Text, unicode.IsControl) >= 0 {
 			return false
 		}
@@ -102,6 +150,11 @@ func (p AnimationPlan) Valid() bool {
 			}
 		default:
 			switch f.Kind {
+			case "morph":
+				if p.Trigger != "shot" || morph || !f.Form.Valid() {
+					return false
+				}
+				morph = true
 			case "sweep":
 				if p.Trigger != "intercept" || sweep {
 					return false
@@ -116,7 +169,7 @@ func (p AnimationPlan) Valid() bool {
 		}
 		total += f.MS
 	}
-	return !(sweep && wreath) && total <= 10000 && p.Outcomes.Valid()
+	return !((sweep || morph) && wreath) && total <= 10000 && p.Outcomes.Valid()
 }
 
 func (p AnimationPlan) HasSweep() bool {
@@ -149,6 +202,9 @@ func (s *Service) AnimationSkill(id uint64) (SkillRow, error) {
 }
 func (s *Service) AnimationBook(id uint64) (AnimationBook, error) {
 	b := AnimationBook{History: []AnimationDraft{}}
+	if !safeCatalogID(id) {
+		return b, ErrInvalid
+	}
 	var row skillAnimation
 	if err := s.db.Where("id = ?", id).Find(&row).Error; err != nil {
 		return b, err
@@ -257,7 +313,7 @@ func (s *Service) EditAnimation(id, revision, number uint64, action, operator, p
 func (s *Service) LiveAnimations() ([]AnimationPlan, error) {
 	out := []AnimationPlan{}
 	var rows []skillAnimation
-	if err := s.db.Select("id", "published").Where("published <> ?", "").Order("id").Find(&rows).Error; err != nil || len(rows) == 0 {
+	if err := s.db.Select("id", "published").Where("id < ? AND published <> ?", blueprintBase, "").Order("id").Find(&rows).Error; err != nil || len(rows) == 0 {
 		return out, err
 	}
 	skills, err := s.Skills()

@@ -192,6 +192,7 @@ func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 		}
 		c.JSON(200, p)
 	})
+	registerSkillLibrary(g, s)
 	registerStudio(g, s)
 	g.GET("/skills", func(c *gin.Context) {
 		rows, err := s.Skills()
@@ -348,6 +349,9 @@ func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 			c.AbortWithStatusJSON(403, gin.H{"error": "未授权管理头像"})
 			return
 		}
+		if !acceptSkillChoice(c, &in.PlayerFields) {
+			return
+		}
 		record, err := s.CreateCatalogPlayer(in)
 		if err != nil {
 			adminFail(c, err)
@@ -371,6 +375,9 @@ func registerAdmin(r *gin.Engine, s *game.Service, options AdminOptions) {
 				return
 			}
 			in.KeepPortrait = true
+		}
+		if !acceptSkillChoice(c, &in) {
+			return
 		}
 		record, err := s.UpdateCatalogPlayer(id, in)
 		if err == game.ErrConflict && in.PortraitChange != nil {

@@ -56,7 +56,8 @@ func adminDecode(c *gin.Context, dst any, fields []string) bool {
 		name, ok := key.(string)
 		named := name == "base_attributes" && allowed["base_stats"]
 		portrait := name == "portrait_change" && allowed["portrait_file"]
-		if !ok || (!allowed[name] && !named && !portrait) || seen[name] {
+		selection := name == "skill_choice" && allowed["skill"] && allowed["skill_level"]
+		if !ok || (!allowed[name] && !named && !portrait && !selection) || seen[name] {
 			adminFail(c, game.ErrInvalid)
 			return false
 		}
@@ -66,10 +67,13 @@ func adminDecode(c *gin.Context, dst any, fields []string) bool {
 			adminFail(c, game.ErrInvalid)
 			return false
 		}
-		if named || portrait {
+		if named || portrait || selection {
 			nested := json.NewDecoder(bytes.NewReader(value))
 			nested.UseNumber()
 			schema := reflect.TypeOf(attributes.Values{})
+			if selection {
+				schema = reflect.TypeOf(game.SkillChoice{})
+			}
 			if portrait {
 				schema = reflect.TypeOf(game.PortraitChange{})
 			}
@@ -92,6 +96,7 @@ func adminDecode(c *gin.Context, dst any, fields []string) bool {
 			}
 		}
 	}
+	delete(seen, "skill_choice")
 	delete(seen, "portrait_change") // Optional only for player writes.
 	if seen["base_attributes"] {
 		delete(seen, "base_attributes")
