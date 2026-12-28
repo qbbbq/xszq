@@ -11,6 +11,32 @@ var season:Dictionary
 var ranks:Control
 var games:Control
 
+const TIERS:=["","乙级","甲级","超级"]
+var group_page:=1
+var overall:=false
+var switch_board:Button
+var rank_title:Label
+
+static func rule(level:int,slots:int) -> String:
+	if level<1 or level>3 or slots<=0:return ""
+	var details:=[]
+	if level<3:details.append("前 %d 名升入%s"%[slots,TIERS[level+1]])
+	if level>1:details.append("后 %d 名降入%s"%[slots,TIERS[level-1]])
+	return "%s联赛   ·   小组%s，其他名次保级"%[TIERS[level],"，".join(details)]
+
+static func change(m:Dictionary) -> String:
+	var now:=int(m.get("current",0))
+	var later:=int(m.get("next",0))
+	if now<1 or now>3 or later<1 or later>3:return ""
+	if later==now:return TIERS[now]+" · 保级"
+	return TIERS[now]+(" · 升入" if later>now else " · 降入")+TIERS[later]
+
+func toggle_board():
+	overall=not overall
+	switch_board.text="小组积分榜" if overall else "同级八强"
+	rank_title.text="同级八强" if overall else "小组积分榜"
+	rank_rows(1 if overall else group_page)
+
 func mount(host):
 	lobby=host
 	bold_font=host.bold_font
@@ -50,7 +76,12 @@ func show_history(data:Dictionary):
 		var r:Dictionary=data.items[i]
 		var y:int=194+i*60
 		var row:=box(self,6,y,1100,55,Color("19364c") if i%2==0 else Color("142f44"),Color.TRANSPARENT,7)
-		text(row,r.name,18,0,242,55,18,LIGHT,true)
+		var outcome:=change(r.get("movement",{}))
+		if outcome.is_empty():text(row,r.name,18,0,242,55,18,LIGHT,true)
+		else:
+			text(row,r.name,18,2,242,27,17,LIGHT,true)
+			var color:=GREEN if r.movement.next>r.movement.current else (RED if r.movement.next<r.movement.current else MUTED)
+			text(row,outcome,18,28,242,23,15,color).name="Change%d"%r.season_id
 		center(row,"第%d组"%r.group,270,0,95,55,17,MUTED)
 		center(row,"%d / %d"%[r.place,r.size],369,0,115,55,20,medal(int(r.place)),true)
 		center(row,"%d / %d / %d"%[r.wins,r.draws,r.losses],489,0,161,55,18)
@@ -62,20 +93,27 @@ func show_history(data:Dictionary):
 func show_season(data:Dictionary,history:Dictionary,game_page:int):
 	season=data
 	archive=history
-	text(self,"%s  ·  第%d组"%[data.name,data.group],6,0,480,46,21,GOLD,true)
+	overall=false
+	var change_text:=change(data.get("movement",{}))
+	var title:="%s  ·  第%d组"%[data.name,data.group]
+	if not change_text.is_empty():title+="  ·  "+change_text
+	text(self,title,6,0,480,46,19 if change_text else 21,GOLD,true)
 	var rank_page:=1
 	for i in data.ranks.size():
 		var r:Dictionary=data.ranks[i]
 		if not r.get("mine",false):continue
 		rank_page=1+floori(i/float(ROWS))
-		center(self,"我的排名  %d / %d     ·     %d 分     ·     净胜 %+d"%[r.place,data.ranks.size(),r.points,r.goals-r.against],484,0,442,46,18,GREEN,true).name="MyRank"
+		center(self,"小组排名  %d / %d     ·     %d 分     ·     净胜 %+d"%[r.place,data.ranks.size(),r.points,r.goals-r.against],484,0,442,46,18,GREEN,true).name="MyRank"
 		break
 	var back:Callable=show_history.bind(archive) if not archive.is_empty() else lobby.league_history.bind(1)
 	button(self,"联赛荣誉室",940,0,166,44,back,false,true,18)
 	var rules:Array=data.get("scoring",[])
 	var score_text:="胜 %d  /  平 %d  /  负 %d 分"%rules if rules.size()==3 else "按赛季规则计分"
-	text(self,"小组积分榜",8,51,180,39,19,LIGHT,true)
-	text(self,score_text,201,51,346,39,16,MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	rank_title=text(self,"小组积分榜",8,51,138,39,19,LIGHT,true)
+	if data.has("board"):
+		switch_board=button(self,"同级八强",146,47,136,43,toggle_board,false,true,16)
+		switch_board.name="SwitchBoard"
+	text(self,score_text,286,51,261,39,16,MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	text(self,"我的比赛",574,51,150,39,19,LIGHT,true)
 	text(self,"点击回放可观看比赛和集锦",745,51,357,39,16,MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	box(self,557,56,1,485,LINE)
@@ -90,10 +128,12 @@ func show_season(data:Dictionary,history:Dictionary,game_page:int):
 
 func rank_rows(n:int):
 	clear(ranks)
+	if not overall:group_page=n
+	var items:Array=season.board.top if overall else season.ranks
 	for i in ROWS:
 		var k:=(n-1)*ROWS+i
-		if k>=season.ranks.size():break
-		var r:Dictionary=season.ranks[k]
+		if k>=items.size():break
+		var r:Dictionary=items[k]
 		var mine:bool=r.get("mine",false)
 		var row:=box(ranks,0,i*46,550,43,Color("1c504e") if mine else (Color("1b394f") if i%2==0 else Color("142f44")),Color.TRANSPARENT,5)
 		center(row,str(int(r.place)),0,0,56,43,18,medal(int(r.place)),true)
@@ -102,7 +142,9 @@ func rank_rows(n:int):
 		center(row,"%d:%d"%[r.goals,r.against],338,0,80,43,16)
 		center(row,str(int(r.goals-r.against)),418,0,62,43,16)
 		center(row,str(int(r.points)),480,0,71,43,17,GOLD,true)
-	nav(ranks,89,382,370,n,ceili(season.ranks.size()/float(ROWS)),rank_rows,"Rank")
+	if overall:
+		center(ranks,"同级排名  %d / %d   ·   升降级按小组名次"%[season.board.rank,season.board.total],0,382,550,42,17,GOLD,true).name="DivisionRank"
+	else:nav(ranks,89,382,370,n,ceili(season.ranks.size()/float(ROWS)),rank_rows,"Rank")
 
 func game_rows(n:int):
 	clear(games)

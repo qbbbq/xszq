@@ -10,6 +10,8 @@ import (
 
 // Do not serialize the season or query match counts in the player status path.
 type LeaguePlayerView struct {
+	Division int    `json:"division,omitempty"`
+	Slots    int    `json:"slots,omitempty"`
 	Message  string `json:"message"`
 	Schedule string `json:"schedule"`
 	SeasonID uint64 `json:"season_id,omitempty"`
@@ -64,6 +66,14 @@ func (s *Service) leaguePlayer(owner uint64, now time.Time) (LeaguePlayerView, e
 		var n int64
 		if err := s.db.Model(&gameLeagueEntry{}).Where("season_id = ? AND owner_id = ?", season.ID, owner).Count(&n).Error; err != nil {
 			return LeaguePlayerView{}, err
+		}
+		if season.Config.Divisions != nil {
+			levels, err := leagueTiers(s.db, &season, []uint64{owner})
+			if err != nil {
+				return LeaguePlayerView{}, err
+			}
+			view.Division = max(1, levels[owner])
+			view.Slots = min(2, season.Config.GroupSize/4)
 		}
 		view.Message = "已报名"
 		if n == 0 {

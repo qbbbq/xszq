@@ -10,20 +10,21 @@ import (
 var beijing = time.FixedZone("北京时间", 8*3600)
 
 type LeagueConfig struct {
-	Name      string `json:"name"`
-	GroupSize int    `json:"group_size"`
-	Double    bool   `json:"double"`
-	CloseTime string `json:"close_time"`
-	GroupTime string `json:"group_time"`
-	StartTime string `json:"start_time"`
-	Interval  int    `json:"interval_minutes"`
-	Win       int    `json:"win"`
-	Draw      int    `json:"draw"`
-	Loss      int    `json:"loss"`
-	Fill      bool   `json:"fill"`
-	Generate  bool   `json:"generate"`
-	Spread    int    `json:"spread"`
-	AutoNext  bool   `json:"auto_next"`
+	Divisions *leagueDivisions `json:"divisions,omitempty"`
+	Name      string           `json:"name"`
+	GroupSize int              `json:"group_size"`
+	Double    bool             `json:"double"`
+	CloseTime string           `json:"close_time"`
+	GroupTime string           `json:"group_time"`
+	StartTime string           `json:"start_time"`
+	Interval  int              `json:"interval_minutes"`
+	Win       int              `json:"win"`
+	Draw      int              `json:"draw"`
+	Loss      int              `json:"loss"`
+	Fill      bool             `json:"fill"`
+	Generate  bool             `json:"generate"`
+	Spread    int              `json:"spread"`
+	AutoNext  bool             `json:"auto_next"`
 }
 
 func defaultLeagueConfig() LeagueConfig {

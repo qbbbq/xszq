@@ -170,7 +170,7 @@ func (s *Service) nextLeague(id uint64, now time.Time) error {
 		if c.Name == fmt.Sprintf("第%d赛季联赛", id) {
 			c.Name = fmt.Sprintf("第%d赛季联赛", id+1)
 		}
-		_, err := New(tx, s.demo).openLeague(c, leagueTime(closeAt, "00:00").AddDate(0, 0, -4))
+		_, err := New(tx, s.demo).openLeague(c.forNewSeason(), leagueTime(closeAt, "00:00").AddDate(0, 0, -4))
 		return err
 	})
 }

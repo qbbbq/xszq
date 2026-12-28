@@ -80,6 +80,12 @@ func (s *Service) openLeague(c LeagueConfig, now time.Time) (gameLeagueSeason, e
 	if err := c.validate(); err != nil {
 		return gameLeagueSeason{}, err
 	}
+	if c.Divisions != nil {
+		if c.Divisions.Version != 1 || c.GroupSize < 4 {
+			return gameLeagueSeason{}, ErrInvalid
+		}
+		c.Divisions = &leagueDivisions{Version: 1}
+	}
 	closeAt, groupAt := c.deadlines(now)
 	if !now.Before(closeAt) {
 		return gameLeagueSeason{}, formationError(ErrConflict, "本周报名时间已过")
@@ -170,8 +176,11 @@ func drawLeague(tx *gorm.DB, season *gameLeagueSeason) error {
 		return formationError(ErrConflict, "没有真实玩家报名，不能分组")
 	}
 	c := season.Config
-	groups := splitLeagueGroups(ids, c.GroupSize)
-	if !c.Fill && len(ids)%c.GroupSize != 0 {
+	groups, err := drawByTier(tx, season, ids)
+	if err != nil {
+		return err
+	}
+	if !c.Fill && len(ids) != len(groups)*c.GroupSize {
 		return formationError(ErrConflict, "未开启电脑补位，还缺 %d 队", len(groups)*c.GroupSize-len(ids))
 	}
 	for i, group := range groups {
@@ -187,7 +196,7 @@ func drawLeague(tx *gorm.DB, season *gameLeagueSeason) error {
 		}
 	}
 	season.Groups, season.Phase = len(groups), "drawn"
-	return tx.Model(season).Select("Groups", "Phase").Updates(season).Error
+	return tx.Model(season).Select("Groups", "Phase", "Config").Updates(season).Error
 }
 
 func fillLeagueGroup(tx *gorm.DB, season *gameLeagueSeason, group int) (int, error) {

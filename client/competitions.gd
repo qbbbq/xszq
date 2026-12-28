@@ -187,8 +187,12 @@ func league(season_id:=0):
 
 func show_league(result:Dictionary):
 	prepare_body("每周联赛")
-	center(body,result.message,0,64,1112,64,30,GOLD,true)
-	var schedule:Label=center(body,result.schedule,0,144,1112,232,22)
+	var graded:=result.has("division")
+	center(body,result.message,0,28 if graded else 64,1112,64,30,GOLD,true)
+	if graded:
+		center(body,LeagueBook.rule(int(result.division),int(result.slots)),0,85,1112,37,19,Color("7ce4b6"),true).name="TierRules"
+		center(body,"按完整小组榜升降。电脑队占名次，名额不顺延；电脑队下季不保留级别。",0,123,1112,34,17,MUTED).name="TierBots"
+	var schedule:Label=center(body,result.schedule,0,155 if graded else 144,1112,232,22)
 	schedule.add_theme_constant_override("line_spacing",12)
 	if result.has("season_id"):
 		button(body,"报名参赛",441,397,230,53,league.bind(int(result.season_id)),true)

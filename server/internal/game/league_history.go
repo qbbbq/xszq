@@ -28,17 +28,18 @@ type LeagueHonors struct {
 	Losses    int `json:"losses"`
 }
 type leagueSeasonResult struct {
-	SeasonID uint64 `json:"season_id"`
-	Name     string `json:"name"`
-	Group    int    `json:"group"`
-	Size     int    `json:"size"`
-	Place    int    `json:"place"`
-	Points   int    `json:"points"`
-	Wins     int    `json:"wins"`
-	Draws    int    `json:"draws"`
-	Losses   int    `json:"losses"`
-	Goals    int    `json:"goals"`
-	Against  int    `json:"against"`
+	Movement *leagueMovement `json:"movement,omitempty"`
+	SeasonID uint64          `json:"season_id"`
+	Name     string          `json:"name"`
+	Group    int             `json:"group"`
+	Size     int             `json:"size"`
+	Place    int             `json:"place"`
+	Points   int             `json:"points"`
+	Wins     int             `json:"wins"`
+	Draws    int             `json:"draws"`
+	Losses   int             `json:"losses"`
+	Goals    int             `json:"goals"`
+	Against  int             `json:"against"`
 }
 type LeagueHistory struct {
 	Honors LeagueHonors         `json:"honors"`
@@ -81,7 +82,7 @@ func (s *Service) leagueHistory(owner uint64, page int, now time.Time) (LeagueHi
 			return err
 		}
 		for _, r := range rows {
-			out.Items = append(out.Items, leagueSeasonResult{SeasonID: r.SeasonID, Name: r.Config.Name, Group: r.GroupNo, Size: r.Config.GroupSize, Place: r.Place, Points: r.Points, Wins: r.Wins, Draws: r.Draws, Losses: r.Losses, Goals: r.Goals, Against: r.Against})
+			out.Items = append(out.Items, leagueSeasonResult{Movement: r.Config.movement(r.GroupNo, r.Place), SeasonID: r.SeasonID, Name: r.Config.Name, Group: r.GroupNo, Size: r.Config.GroupSize, Place: r.Place, Points: r.Points, Wins: r.Wins, Draws: r.Draws, Losses: r.Losses, Goals: r.Goals, Against: r.Against})
 		}
 		return nil
 	})

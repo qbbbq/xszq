@@ -39,6 +39,14 @@ func sample() -> Dictionary:
 func run():
 	app=Club.new()
 	root.add_child(app)
+	# Mirror the centred 1280×720 Club root used by main.tscn on wide devices.
+	app.size=Vector2(1280,720)
+	app.set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	if not require(absf(app.get_global_rect().get_center().x-root.get_visible_rect().get_center().x)<1.0,"centred layout"):return
+	# Allow the initial viewport layout and native window focus events to settle.
+	await process_frame
+	if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+	await process_frame
 	var lobby:=Contests.new()
 	lobby.render(app,true)
 	var net:Local=app.net
@@ -113,8 +121,35 @@ func run():
 	for game in old.games:game.erase("away_side")
 	lobby.show_results(1,old)
 	if not require(node("Outcome4").text=="-" and node("LeagueReplay4")!=null,"legacy neutral score"):return
+	var signup:={"message":"联赛报名","schedule":net.replies["contests/league"].schedule,"season_id":9,"division":2,"slots":2}
+	lobby.show_league(signup)
+	if not require(node("TierRules").text.contains("前 2 名升入超级") and node("TierRules").text.contains("后 2 名降入乙级") and node("TierBots").text.contains("名额不顺延"),"tier rules"):return
+	await capture("signup")
+	# S1–3 predate divisions. Promotion, relegation and promotion carry across S4–6.
+	data.items[0].movement={"current":1,"next":2,"slots":2}
+	data.items[1].movement={"current":2,"next":1,"slots":2}
+	data.items[1].merge({"place":15,"wins":7,"draws":6,"losses":17,"points":27,"goals":29,"against":54},true)
+	data.items[2].movement={"current":1,"next":2,"slots":2}
+	data.honors.merge({"second":1,"wins":91,"losses":50},true)
+	net.replies["contests/league/history"]=data
+	await lobby.league_history(1)
+	if not require(node("Change6").text=="乙级 · 升入甲级" and node("Change5").text=="甲级 · 降入乙级" and not node("Change3"),"historical status"):return
+	await capture("movement")
+	result.season_id=7
+	result.name="第7赛季联赛"
+	result.movement={"current":2,"next":2,"slots":2}
+	result.board={"rank":17,"total":32,"top":result.ranks.slice(0,8)}
+	lobby.show_results(4,result,data)
+	if not require(node("MyRank").text.begins_with("小组排名") and node("LeagueBook").change(result.movement)=="甲级 · 保级","distinguish group and tier"):return
+	var last_game=node("LeagueReplay30")
+	var reads:=net.requests.size()
+	await press("SwitchBoard")
+	if not require(node("DivisionRank").text.contains("17 / 32") and not node("RankPage") and last_game==node("LeagueReplay30"),"same tier ranking"):return
+	await capture("division")
+	await press("SwitchBoard")
+	if not require(node("RankPage").text=="2 / 2" and last_game==node("LeagueReplay30") and net.requests.size()==reads,"local board restore"):return
 	app.queue_free()
 	await process_frame
 	await process_frame
-	print("PASS: published honors, paging, WDL, replay, retry, restore, empty history")
+	print("PASS: published honors, paging, WDL, replay, retry, restore, empty history, division rules, board toggles")
 	quit()

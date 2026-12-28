@@ -29,12 +29,14 @@ type leagueGame struct {
 }
 
 type LeagueResults struct {
-	SeasonID uint64       `json:"season_id"`
-	Name     string       `json:"name"`
-	Group    int          `json:"group"`
-	Ranks    []leagueRank `json:"ranks"`
-	Games    []leagueGame `json:"games"`
-	Scoring  [3]int       `json:"scoring"`
+	Board    *leagueBoard    `json:"board,omitempty"`
+	Movement *leagueMovement `json:"movement,omitempty"`
+	SeasonID uint64          `json:"season_id"`
+	Name     string          `json:"name"`
+	Group    int             `json:"group"`
+	Ranks    []leagueRank    `json:"ranks"`
+	Games    []leagueGame    `json:"games"`
+	Scoring  [3]int          `json:"scoring"`
 }
 
 // Filter by membership and publication before selecting a season, including
@@ -70,6 +72,13 @@ func (s *Service) leagueResults(owner, id uint64, now time.Time) (LeagueResults,
 		return out, catalogNotFound(err)
 	}
 	out.Group = member.GroupNo
+	out.Movement = season.Config.movement(member.GroupNo, member.Place)
+	if out.Movement != nil {
+		out.Board, err = s.divisionBoard(season, member, out.Movement.Current)
+		if err != nil {
+			return LeagueResults{}, err
+		}
+	}
 	out.Scoring = [3]int{season.Config.Win, season.Config.Draw, season.Config.Loss}
 	var entries []gameLeagueEntry
 	if err := s.db.Where("season_id = ? AND group_no = ?", season.ID, out.Group).Order("place").Find(&entries).Error; err != nil {

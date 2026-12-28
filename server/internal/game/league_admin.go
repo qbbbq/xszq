@@ -22,7 +22,7 @@ func (s *Service) LeagueAdmin() (LeagueAdminView, error) {
 	var season gameLeagueSeason
 	err := s.db.Where("active = ?", true).Take(&season).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return LeagueAdminView{Phase: "idle", Config: defaultLeagueConfig()}, nil
+		return LeagueAdminView{Phase: "idle", Config: defaultLeagueConfig().forNewSeason()}, nil
 	}
 	v := LeagueAdminView{ID: season.ID, Phase: season.Phase, Paused: season.Paused, Config: season.Config}
 	if err != nil {
@@ -52,7 +52,7 @@ func (s *Service) controlLeague(action string, id uint64, round int, now time.Ti
 	}
 	switch action {
 	case "open":
-		_, err := s.openLeague(defaultLeagueConfig(), now)
+		_, err := s.openLeague(defaultLeagueConfig().forNewSeason(), now)
 		return err
 	case "close":
 		return s.closeLeague(id)
