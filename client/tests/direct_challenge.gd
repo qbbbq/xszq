@@ -1,5 +1,8 @@
 extends "res://tests/nations.gd"
 
+# Keep shared playback dependencies alive until this test entry point exits.
+const Playback=preload("res://practice.gd")
+
 var team:={"manager":"测试","club":"测试队","wallet":{"coins":0,"vouchers":100},"versions":[]}
 var opponents:={"items":[
 	{"id":8,"club":"南城","manager":"小川","score":450,"formation":"2-3-1"},

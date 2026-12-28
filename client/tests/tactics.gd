@@ -186,7 +186,7 @@ func _run():
 			contests.show_league(reply)
 		await process_frame
 		var rows:Array=contests.body.get_children()
-		if not require(rows.size()==(2 if action.is_empty() else 3) and rows[0].text==message and rows[1].text==(weekly if message=="联赛尚未开启" else dated),"联赛状态或赛程错误："+message):return
+		if not require(rows.size()==(3 if action.is_empty() else 4) and rows[-1].text=="联赛荣誉室" and rows[0].text==message and rows[1].text==(weekly if message=="联赛尚未开启" else dated),"联赛状态或赛程错误："+message):return
 		if not require(rows[1].get_visible_line_count()==5 and not rows[0].get_rect().intersects(rows[1].get_rect()),"赛程被遮挡"):return
 		if not action.is_empty():
 			if not require(rows[2] is Button and rows[2].text==action and not rows[2].disabled and rows[2].position.y>=rows[1].get_rect().end.y and rows[2].get_rect().end.y<=contests.body.size.y,"联赛操作被遮挡"):return

@@ -122,6 +122,13 @@ func TestWeeklyLeagueRun(t *testing.T) {
 	verify("rest", 12)
 	_, err = s.leagueResults(owner, 0, sun.Add(-time.Second))
 	wantError(t, err, ErrNotFound)
+	hidden, err := s.leagueHistory(owner, 1, sun.Add(-time.Second))
+	check(t, err)
+	published, err := s.leagueHistory(owner, 1, sun)
+	check(t, err)
+	if hidden.Honors.Seasons != 0 || published.Honors.Seasons != 1 || len(published.Items) != 1 || published.Items[0].SeasonID != season.ID || published.Honors.Wins+published.Honors.Draws+published.Honors.Losses != 6 {
+		t.Fatal("honors must change only on publication", hidden, published)
+	}
 	results, err := s.leagueResults(owner, 0, sun)
 	check(t, err)
 	if len(results.Ranks) != 4 || len(results.Games) != 6 || results.Ranks[0].Place != 1 {

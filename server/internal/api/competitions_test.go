@@ -217,6 +217,7 @@ func TestAdminWeeklyLeague(t *testing.T) {
 func TestLeagueAPI(t *testing.T) {
 	c := newTestClient(t, true)
 	c.call("contests/league", `{}`, "", 401, nil)
+	c.call("contests/league/history", `{"page":1}`, "", 401, nil)
 	c.call("contests/league/join", `{"season_id":1}`, "", 401, nil)
 	c.call("register", `{"username":"coach1","password":"example-password","manager":"教练","club":"教练队"}`, "", 201, nil)
 	c.login("coach1")
@@ -227,6 +228,13 @@ func TestLeagueAPI(t *testing.T) {
 	}
 	c.call("contests/league/join", `{"season_id":1,"owner":2}`, "", 400, nil)
 	c.call("contests/league/join", `{"season_id":1}`, "", 404, nil)
+	c.call("contests/league/history", `{"page":1,"owner":2}`, "", 400, nil)
+	c.call("contests/league/history", `{"page":0}`, "", 400, nil)
+	var archive game.LeagueHistory
+	c.call("contests/league/history", `{"page":1}`, "", 200, &archive)
+	if archive.Items == nil || len(archive.Items) != 0 || archive.Page != 1 || archive.Honors.Seasons != 0 {
+		t.Fatal(archive)
+	}
 	c.call("contests/league/results", `{}`, "", 404, nil)
 	c.call("contests/league/replay", `{"season_id":1,"round":1}`, "", 404, nil)
 }

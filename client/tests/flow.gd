@@ -1,5 +1,8 @@
 extends SceneTree
 
+# Keep shared playback dependencies alive until this test entry point exits.
+const Playback=preload("res://practice.gd")
+
 const SOURCE_VERSIONS=926
 const RUNTIME_VERSIONS=SOURCE_VERSIONS+7+1 # 日本队七个版本及商城橙卡 C 罗
 
@@ -29,7 +32,7 @@ class OfflineNetwork:
 		if path=="friendly/reward":return {"state":"idle","vouchers":0}
 		if path=="contests/start":return {"status":409,"error":"离线测试到开赛请求为止"}
 		if path=="nations":return {"season":null,"now":1000,"teams":[]}
-		if path=="contests/league":return {"season_id":1,"message":"联赛开放报名"}
+		if path=="contests/league":return {"season_id":1,"message":"联赛报名","schedule":"北京时间\n报名：周一至周五\n首轮开赛：周六 09:00\n预计结束：周六 23:30\n结果公布：周日 00:00"}
 		if path=="contests/preview":
 			return {"id":1,"clubs":["主队","客队"],"shapes":["321","321"],"ratings":[100,100],
 				"rules":{"left":{"slots":[]},"right":{"slots":[]}}}
@@ -559,7 +562,7 @@ func check_offline_red_black():
 		elif title=="选择关卡":
 			if not check("返回赛事" in buttons and has_label(ui.layer,"敬请期待"),"国家挑战赛休赛入口异常"):return
 			await touch("返回赛事",ui.layer)
-		elif not check("报名参赛" in buttons,"未进入联赛"):return
+		elif not check("报名参赛" in buttons and "联赛荣誉室" in buttons,"未进入联赛"):return
 		await touch("关闭",ui.layer)
 	var daily:=["contests/friendly-daily",{}]
 	var expected:=[daily,["contests/preview",{"kind":"friendly","opponent":0}],["contests/start",{"id":1}],daily,["contests/league",{}],daily,["nations",{}]]

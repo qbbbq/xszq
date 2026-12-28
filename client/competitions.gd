@@ -191,43 +191,53 @@ func show_league(result:Dictionary):
 	var schedule:Label=center(body,result.schedule,0,144,1112,232,22)
 	schedule.add_theme_constant_override("line_spacing",12)
 	if result.has("season_id"):
-		button(body,"报名参赛",441,408,230,56,league.bind(int(result.season_id)),true)
+		button(body,"报名参赛",441,397,230,53,league.bind(int(result.season_id)),true)
 	elif result.message=="联赛结果已公布":
-		button(body,"查看我的联赛成绩",421,408,270,56,league_results,true)
+		button(body,"查看我的联赛成绩",421,397,270,53,league_results,true)
+	button(body,"联赛荣誉室",441,466,230,49,league_history.bind(1),false,true,18)
 
-func league_results():
-	var result:=await send("league/results",{})
-	if not result.is_empty():await sync_growth(show_results.bind(1,result))
+const LeagueBook=preload("res://league_book.gd")
 
-func show_results(n:int,result:Dictionary):
+func league_history(n:int):
+	var result:=await send("league/history",{"page":n})
+	if result.is_empty():return
 	clear(body)
-	text(body,"%s · 第%d组"%[result.name,result.group],12,0,520,44,21,GOLD,true)
-	text(body,"我的比赛",570,0,400,44,21,GOLD,true)
-	text(body,"名次　球队　　　　　　　胜 / 平 / 负　　进失球　净胜　积分",12,44,548,34,16,MUTED)
-	for i in 8:
-		var index:=(n-1)*8+i
-		var y:=82+i*52
-		if index<result.ranks.size():
-			var r:Dictionary=result.ranks[index]
-			var tint:Color=GOLD if r.get("mine",false) else LIGHT
-			text(body,str(int(r.place)),16,y,42,44,17,tint)
-			text(body,r.club,64,y,174,44,16,tint)
-			center(body,"%d / %d / %d"%[r.wins,r.draws,r.losses],235,y,125,44,16,tint)
-			center(body,"%d:%d"%[r.goals,r.against],360,y,76,44,16,tint)
-			center(body,str(int(r.goals-r.against)),436,y,58,44,16,tint)
-			center(body,str(int(r.points)),494,y,54,44,17,GOLD,true)
-		if index<result.games.size():
-			var game:Dictionary=result.games[index]
-			text(body,"第%d轮"%game.round,570,y,72,44,16,MUTED)
-			center(body,game.home,640,y,146,44,16)
-			center(body,"%d:%d"%game.score,786,y,68,44,18,GOLD,true)
-			center(body,game.away,854,y,146,44,16)
-			button(body,"回放",1006,y,96,42,league_replay.bind(int(result.season_id),int(game.round))).name="LeagueReplay%d"%game.round
-	pager(n,n*8<max(result.ranks.size(),result.games.size()),show_results.bind(result))
+	var book:=LeagueBook.new()
+	book.mount(self)
+	book.show_history(result)
+
+func league_results(id:=0,history:Dictionary={}):
+	var result:=await send("league/results",{"season_id":id} if id else {})
+	if result.is_empty():return
+	if id:
+		show_results(1,result,history)
+	else:
+		await sync_growth(show_results.bind(1,result,history))
+
+func show_results(n:int,result:Dictionary,history:Dictionary={}):
+	clear(body)
+	var book:=LeagueBook.new()
+	book.mount(self)
+	book.show_season(result,history,n)
 
 func league_replay(season_id:int,round_number:int):
 	var report:=await send("league/replay",{"season_id":season_id,"round":round_number})
-	show_report(report,"league")
+	if report.is_empty():return
+	if not Practice.playable(report):
+		app.toast("战报不完整，请稍后重试",false)
+		return
+	var view:=Practice.new()
+	view.contest_title="联赛回放"
+	view.back_label="返回联赛"
+	view.back_to_album=return_league.bind(view)
+	hide()
+	view.render_validated(app,report)
+
+func return_league(view:Control):
+	if not is_instance_valid(view) or view.get_parent()!=app.page:return
+	app.page.remove_child(view)
+	view.queue_free()
+	show()
 
 func filter_field(key:String,x:int,width:int,hint:String):
 	var field:=LineEdit.new()

@@ -21,10 +21,11 @@ type leagueRank struct {
 }
 
 type leagueGame struct {
-	Round int    `json:"round"`
-	Home  string `json:"home"`
-	Away  string `json:"away"`
-	Score [2]int `json:"score"`
+	Round    int    `json:"round"`
+	Home     string `json:"home"`
+	Away     string `json:"away"`
+	Score    [2]int `json:"score"`
+	AwaySide bool   `json:"away_side,omitempty"`
 }
 
 type LeagueResults struct {
@@ -33,16 +34,14 @@ type LeagueResults struct {
 	Group    int          `json:"group"`
 	Ranks    []leagueRank `json:"ranks"`
 	Games    []leagueGame `json:"games"`
+	Scoring  [3]int       `json:"scoring"`
 }
 
 // Filter by membership and publication before selecting a season, including
 // direct replay lookups. A current, unpublished season never masks history.
 func (s *Service) publishedLeague(owner, id uint64, now time.Time) (gameLeagueSeason, error) {
 	var season gameLeagueSeason
-	fridayEnd := leagueTime(now, "00:00").AddDate(0, 0, -1)
-	q := s.db.Model(&gameLeagueSeason{}).Select("game_league_seasons.*").
-		Joins("JOIN game_league_entries e ON e.season_id = game_league_seasons.id").
-		Where("e.owner_id = ? AND phase = ? AND group_at < ?", owner, "rest", fridayEnd.Unix())
+	q := publishedMembership(s.db, owner, now).Select("game_league_seasons.*")
 	if id != 0 {
 		q = q.Where("e.season_id = ?", id)
 	}
@@ -71,6 +70,7 @@ func (s *Service) leagueResults(owner, id uint64, now time.Time) (LeagueResults,
 		return out, catalogNotFound(err)
 	}
 	out.Group = member.GroupNo
+	out.Scoring = [3]int{season.Config.Win, season.Config.Draw, season.Config.Loss}
 	var entries []gameLeagueEntry
 	if err := s.db.Where("season_id = ? AND group_no = ?", season.ID, out.Group).Order("place").Find(&entries).Error; err != nil {
 		return out, err
@@ -79,7 +79,7 @@ func (s *Service) leagueResults(owner, id uint64, now time.Time) (LeagueResults,
 		out.Ranks = append(out.Ranks, leagueRank{e.Place, e.Club, e.Wins, e.Draws, e.Losses, e.Goals, e.Against, e.Points, e.OwnerID == owner})
 	}
 	var matches []gameLeagueMatch
-	if err := s.db.Select("summary").Where("season_id = ? AND (home = ? OR away = ?)", season.ID, owner, owner).Order("`round`").Find(&matches).Error; err != nil {
+	if err := s.db.Select("summary, away").Where("season_id = ? AND (home = ? OR away = ?)", season.ID, owner, owner).Order("`round`").Find(&matches).Error; err != nil {
 		return out, err
 	}
 	for _, m := range matches {
@@ -87,6 +87,7 @@ func (s *Service) leagueResults(owner, id uint64, now time.Time) (LeagueResults,
 		if err := json.Unmarshal(m.Summary, &game); err != nil {
 			return out, err
 		}
+		game.AwaySide = m.Away == owner
 		out.Games = append(out.Games, game)
 	}
 	return out, nil

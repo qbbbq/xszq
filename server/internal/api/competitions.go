@@ -112,6 +112,17 @@ func registerContests(g *gin.RouterGroup, s *game.Service) {
 			contestResponse(c, team, err)
 		}
 	})
+	g.POST("/league/history", func(c *gin.Context) {
+		var in struct {
+			Page int `json:"page"`
+		}
+		if !decode(c, &in) {
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		out, err := s.LeagueHistory(c.GetUint64("owner"), in.Page)
+		contestResponse(c, out, err)
+	})
 	g.POST("/league/results", func(c *gin.Context) {
 		var in struct {
 			SeasonID uint64 `json:"season_id"`
