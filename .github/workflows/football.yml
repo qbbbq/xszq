@@ -74,7 +74,7 @@ jobs:
     if: vars.FOOTBALL_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: production
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -96,7 +96,9 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
           unset DEPLOY_KEY KNOWN_HOSTS GH_TOKEN
           digest=$(sha256sum football.zip | cut -d ' ' -f1)
-          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+          # Close the transport before the runner deadline, including on a silent peer.
+          timeout --kill-after=15s 22m ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o IPQoS=none \
             -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -o ConnectTimeout=20 \
             -i "$RUNNER_TEMP/deploy_key" -p "$DEPLOY_PORT" "football-deploy@$DEPLOY_HOST" \
             "deploy $GITHUB_SHA $GITHUB_RUN_NUMBER $digest" < football.zip
